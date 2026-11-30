@@ -17,7 +17,6 @@ import '../utils/list_sorting.dart';
 import '../widgets/academy_background.dart';
 import '../widgets/admin_insights_panel.dart';
 import 'admin/admin_attendance_tab.dart';
-import 'admin/batches_tab.dart';
 import 'admin/students_tab.dart';
 import 'login_screen.dart';
 import 'profile_screen.dart';
@@ -75,12 +74,6 @@ class _DashboardScreenState extends State<DashboardScreen>
           label: 'Students',
           icon: Icons.people_outline_rounded,
           selectedIcon: Icons.people_rounded,
-        ),
-        _NavigationItem(
-          index: 2,
-          label: 'Batches',
-          icon: Icons.class_outlined,
-          selectedIcon: Icons.class_rounded,
         ),
         _NavigationItem(
           index: 3,
@@ -562,9 +555,6 @@ class _DashboardScreenState extends State<DashboardScreen>
             onBack: desktopMode ? _closeSubScreen : null,
           );
 
-        case 2:
-          return const BatchesTab();
-
         case 3:
           return AdminAttendanceTab(
             onNavigate: desktopMode ? _navigateToSubScreen : null,
@@ -664,9 +654,6 @@ class _DashboardScreenState extends State<DashboardScreen>
 
       case 9:
         return 4;
-
-      case 2:
-        return 0;
 
       default:
         return 0;
