@@ -24,6 +24,7 @@ import 'profile_screen.dart';
 import 'teacher_batches_screen.dart';
 import 'test_session_screen.dart';
 import 'test_schedule_screen.dart';
+import 'timetable_screen.dart';
 import 'admin/teachers_tab.dart';
 import '../services/award_draft_store.dart';
 
@@ -117,6 +118,12 @@ class _DashboardScreenState extends State<DashboardScreen>
           icon: Icons.event_note_outlined,
           selectedIcon: Icons.event_note_rounded,
         ),
+        _NavigationItem(
+          index: 11,
+          label: 'Timetable',
+          icon: Icons.calendar_view_week_outlined,
+          selectedIcon: Icons.calendar_view_week_rounded,
+        ),
       ];
     }
 
@@ -150,6 +157,12 @@ class _DashboardScreenState extends State<DashboardScreen>
         label: 'Test Schedule',
         icon: Icons.event_note_outlined,
         selectedIcon: Icons.event_note_rounded,
+      ),
+      _NavigationItem(
+        index: 6,
+        label: 'Timetable',
+        icon: Icons.calendar_view_week_outlined,
+        selectedIcon: Icons.calendar_view_week_rounded,
       ),
     ];
   }
@@ -579,6 +592,9 @@ class _DashboardScreenState extends State<DashboardScreen>
         case 10:
           return TestScheduleScreen(onChanged: _refreshPrintableCount);
 
+        case 11:
+          return const TimetableScreen(isAdmin: true);
+
         default:
           return _adminDashboard();
       }
@@ -602,6 +618,9 @@ class _DashboardScreenState extends State<DashboardScreen>
 
       case 5:
         return const TestScheduleScreen();
+
+      case 6:
+        return const TimetableScreen(isAdmin: false);
 
       default:
         return const TeacherBatchesScreen();
