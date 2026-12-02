@@ -22,7 +22,6 @@ import 'login_screen.dart';
 import 'profile_screen.dart';
 import 'teacher_batches_screen.dart';
 import 'test_session_screen.dart';
-import 'test_schedule_screen.dart';
 import 'timetable_screen.dart';
 import 'admin/teachers_tab.dart';
 import '../services/award_draft_store.dart';
@@ -52,7 +51,6 @@ class _DashboardScreenState extends State<DashboardScreen>
   String? _statsError;
   int _pendingPrintables = 0;
   int _pendingTeacherRequests = 0;
-  int _pendingScheduleRequests = 0;
   int _unmarkedAttendanceBatches = 0;
   Timer? _printablesTimer;
   bool _countLoading = false;
@@ -106,12 +104,6 @@ class _DashboardScreenState extends State<DashboardScreen>
           selectedIcon: Icons.assignment_rounded,
         ),
         _NavigationItem(
-          index: 10,
-          label: 'Test Schedule',
-          icon: Icons.event_note_outlined,
-          selectedIcon: Icons.event_note_rounded,
-        ),
-        _NavigationItem(
           index: 11,
           label: 'Timetable',
           icon: Icons.calendar_view_week_outlined,
@@ -144,12 +136,6 @@ class _DashboardScreenState extends State<DashboardScreen>
         label: 'Test Session',
         icon: Icons.assignment_outlined,
         selectedIcon: Icons.assignment_rounded,
-      ),
-      _NavigationItem(
-        index: 5,
-        label: 'Test Schedule',
-        icon: Icons.event_note_outlined,
-        selectedIcon: Icons.event_note_rounded,
       ),
       _NavigationItem(
         index: 6,
@@ -204,20 +190,13 @@ class _DashboardScreenState extends State<DashboardScreen>
             .from('teacher_registration_requests')
             .count(CountOption.exact)
             .eq('status', 'pending'),
-        Supabase.instance.client
-            .from('test_schedule_requests')
-            .count(CountOption.exact)
-            .eq('status', 'pending')
-            .catchError((_) => 0),
       ]);
       if (mounted &&
           (counts[0] != _pendingPrintables ||
-              counts[1] != _pendingTeacherRequests ||
-              counts[2] != _pendingScheduleRequests)) {
+              counts[1] != _pendingTeacherRequests)) {
         setState(() {
           _pendingPrintables = counts[0];
           _pendingTeacherRequests = counts[1];
-          _pendingScheduleRequests = counts[2];
         });
       }
     } catch (error) {
@@ -261,17 +240,6 @@ class _DashboardScreenState extends State<DashboardScreen>
     ),
   );
 
-  Widget _scheduleRequestBadge({Widget? child}) => Tooltip(
-    message: '$_pendingScheduleRequests pending schedule requests',
-    child: Badge.count(
-      count: _pendingScheduleRequests,
-      isLabelVisible: _pendingScheduleRequests > 0,
-      backgroundColor: AppTheme.danger,
-      textColor: Colors.white,
-      child: child,
-    ),
-  );
-
   Widget _navigationIcon(_NavigationItem item, {bool selected = false}) {
     final icon = Icon(selected ? item.selectedIcon : item.icon);
     if (_isAdmin && item.index == 8) return _printableBadge(child: icon);
@@ -279,7 +247,6 @@ class _DashboardScreenState extends State<DashboardScreen>
     if (_isAdmin && item.index == 6) {
       return _teacherRequestBadge(child: icon);
     }
-    if (_isAdmin && item.index == 10) return _scheduleRequestBadge(child: icon);
     return icon;
   }
 
@@ -579,9 +546,6 @@ class _DashboardScreenState extends State<DashboardScreen>
         case 9:
           return TestSessionScreen(userRole: widget.userRole);
 
-        case 10:
-          return TestScheduleScreen(onChanged: _refreshPrintableCount);
-
         case 11:
           return const TimetableScreen(isAdmin: true);
 
@@ -605,9 +569,6 @@ class _DashboardScreenState extends State<DashboardScreen>
 
       case 4:
         return TestSessionScreen(userRole: widget.userRole);
-
-      case 5:
-        return const TestScheduleScreen();
 
       case 6:
         return const TimetableScreen(isAdmin: false);
@@ -864,10 +825,6 @@ class _DashboardScreenState extends State<DashboardScreen>
                                   item.index == 6 &&
                                   _pendingTeacherRequests > 0)
                                 _teacherRequestBadge(),
-                              if (_isAdmin &&
-                                  item.index == 10 &&
-                                  _pendingScheduleRequests > 0)
-                                _scheduleRequestBadge(),
                             ],
                           ),
                         ),
@@ -1121,10 +1078,6 @@ class _DashboardScreenState extends State<DashboardScreen>
                               item.index == 6 &&
                               _pendingTeacherRequests > 0
                         ? _teacherRequestBadge()
-                        : _isAdmin &&
-                              item.index == 10 &&
-                              _pendingScheduleRequests > 0
-                        ? _scheduleRequestBadge()
                         : null,
                     onTap: () {
                       Navigator.of(context).pop();
