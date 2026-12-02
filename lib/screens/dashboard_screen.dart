@@ -17,7 +17,6 @@ import '../utils/list_sorting.dart';
 import '../widgets/academy_background.dart';
 import '../widgets/admin_insights_panel.dart';
 import 'admin/admin_attendance_tab.dart';
-import 'admin/fee_register_screen.dart';
 import 'admin/students_tab.dart';
 import 'login_screen.dart';
 import 'profile_screen.dart';
@@ -109,12 +108,6 @@ class _DashboardScreenState extends State<DashboardScreen>
           label: 'Timetable',
           icon: Icons.calendar_view_week_outlined,
           selectedIcon: Icons.calendar_view_week_rounded,
-        ),
-        _NavigationItem(
-          index: 12,
-          label: 'Fee Register',
-          icon: Icons.receipt_long_outlined,
-          selectedIcon: Icons.receipt_long_rounded,
         ),
       ];
     }
@@ -555,9 +548,6 @@ class _DashboardScreenState extends State<DashboardScreen>
 
         case 11:
           return const TimetableScreen(isAdmin: true);
-
-        case 12:
-          return const FeeRegisterScreen();
 
         default:
           return _adminDashboard();

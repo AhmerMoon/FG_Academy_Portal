@@ -96,7 +96,16 @@ class FeeRegisterPdfGenerator {
                 ),
               ),
               pw.SizedBox(height: 8),
-              pw.Expanded(child: _table(rows, months, previousMonth)),
+              pw.Expanded(
+                child: pw.LayoutBuilder(
+                  builder: (context, constraints) => _table(
+                    rows,
+                    months,
+                    previousMonth,
+                    tableHeight: constraints!.maxHeight,
+                  ),
+                ),
+              ),
             ],
           ),
         ),
@@ -108,8 +117,9 @@ class FeeRegisterPdfGenerator {
   static pw.Widget _table(
     List<FeeRegisterStudent> students,
     List<String> months,
-    DateTime previousMonth,
-  ) {
+    DateTime previousMonth, {
+    required double tableHeight,
+  }) {
     final headerStyle = pw.TextStyle(
       fontSize: 8.2,
       fontWeight: pw.FontWeight.bold,
@@ -133,6 +143,9 @@ class FeeRegisterPdfGenerator {
       ),
       ...List.generate(7, (_) => List.filled(8, '')),
     ];
+    // Rows are exactly students + 7. LayoutBuilder supplies the precise space
+    // left after the heading, so the final border never overflows the page.
+    final rowHeight = tableHeight / cells.length;
 
     return pw.Table(
       border: pw.TableBorder.all(color: PdfColors.black, width: 0.55),
@@ -152,7 +165,7 @@ class FeeRegisterPdfGenerator {
           children: entry.value.asMap().entries.map((cell) {
             final isName = cell.key == 1;
             return pw.Container(
-              height: 16.1,
+              height: rowHeight,
               alignment: isName ? pw.Alignment.centerLeft : pw.Alignment.center,
               padding: const pw.EdgeInsets.symmetric(
                 horizontal: 3,

@@ -74,6 +74,7 @@ class _PrintablesScreenState extends State<PrintablesScreen>
   bool _deletingAll = false;
   String? _error;
   String _filter = 'all';
+  String _subjectFilter = 'all';
 
   @override
   void initState() {
@@ -309,6 +310,120 @@ class _PrintablesScreenState extends State<PrintablesScreen>
     }
   }
 
+  int _daysUntil(PrintableRequest request) {
+    return request.testDate.difference(pakistanToday()).inDays;
+  }
+
+  int _urgencyRank(PrintableRequest request) {
+    final days = _daysUntil(request);
+    if (days == 0) return 0;
+    if (days == 1) return 1;
+    if (days > 1) return 2;
+    return 3;
+  }
+
+  List<PrintableRequest> _sortForQueue(List<PrintableRequest> requests) {
+    final sorted = [...requests];
+    sorted.sort((left, right) {
+      final urgency = _urgencyRank(left).compareTo(_urgencyRank(right));
+      if (urgency != 0) return urgency;
+      final date = left.testDate.compareTo(right.testDate);
+      if (date != 0) return date;
+      final printed = (left.isPrinted ? 1 : 0).compareTo(
+        right.isPrinted ? 1 : 0,
+      );
+      if (printed != 0) return printed;
+      final leftNumber = printableTestNumber(left.fileName) ?? 9999;
+      final rightNumber = printableTestNumber(right.fileName) ?? 9999;
+      final number = leftNumber.compareTo(rightNumber);
+      if (number != 0) return number;
+      final subject = AuthService.subjectLabel(
+        left.subjectCode,
+      ).compareTo(AuthService.subjectLabel(right.subjectCode));
+      if (subject != 0) return subject;
+      return left.teacherName.compareTo(right.teacherName);
+    });
+    return sorted;
+  }
+
+  String _dateHeading(PrintableRequest request) {
+    final days = _daysUntil(request);
+    final date = DateFormat('EEE, dd MMM').format(request.testDate);
+    if (days == 0) return 'TODAY • $date';
+    if (days == 1) return 'TOMORROW • $date';
+    if (days < 0) return 'PAST TEST • $date';
+    return date;
+  }
+
+  Widget _dateSectionHeader(List<PrintableRequest> requests) {
+    final first = requests.first;
+    final days = _daysUntil(first);
+    final urgent = days == 0 || days == 1;
+    final copies = requests.fold<int>(
+      0,
+      (sum, request) => sum + request.copies,
+    );
+    final pending = requests.where((request) => !request.isPrinted).length;
+    final color = days == 0
+        ? AppTheme.danger
+        : days == 1
+        ? const Color(0xFFE08A00)
+        : AppTheme.fgNavyBlue;
+    return Container(
+      margin: const EdgeInsets.fromLTRB(2, 14, 2, 7),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: urgent ? 0.12 : 0.08),
+        borderRadius: BorderRadius.circular(11),
+        border: Border.all(color: color.withValues(alpha: 0.24)),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            urgent
+                ? Icons.notification_important_outlined
+                : Icons.event_note_outlined,
+            color: color,
+          ),
+          const SizedBox(width: 9),
+          Expanded(
+            child: Text(
+              _dateHeading(first),
+              style: TextStyle(fontWeight: FontWeight.w900, color: color),
+            ),
+          ),
+          Text(
+            '$pending pending • $copies copies',
+            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _requestGrid(List<PrintableRequest> requests) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final columns = requests.length == 1
+            ? 1
+            : constraints.maxWidth >= 1020
+            ? 3
+            : constraints.maxWidth >= 650
+            ? 2
+            : 1;
+        final width = (constraints.maxWidth - (columns - 1) * 9) / columns;
+        return Wrap(
+          spacing: 9,
+          runSpacing: 9,
+          children: [
+            for (final request in requests)
+              SizedBox(width: width, child: _requestCard(request)),
+          ],
+        );
+      },
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final query = _search.text.trim().toLowerCase();
@@ -317,9 +432,28 @@ class _PrintablesScreenState extends State<PrintablesScreen>
         .where(
           (r) =>
               (_filter == 'all' || r.status == _filter) &&
+              (_subjectFilter == 'all' || r.subjectCode == _subjectFilter) &&
               '${r.title} ${r.teacherName} ${r.batchName} ${AuthService.subjectLabel(r.subjectCode)} ${DateFormat('dd MMM yyyy').format(r.testDate)}'
                   .toLowerCase()
                   .contains(query),
+        )
+        .toList();
+    final queue = widget.isAdmin ? _sortForQueue(visible) : visible;
+    final grouped = <String, List<PrintableRequest>>{};
+    if (widget.isAdmin) {
+      for (final request in queue) {
+        final key = DateFormat('yyyy-MM-dd').format(request.testDate);
+        grouped.putIfAbsent(key, () => []).add(request);
+      }
+    }
+    final subjects =
+        active.map((request) => request.subjectCode).toSet().toList()..sort();
+    final urgent = queue
+        .where(
+          (request) =>
+              !request.isPrinted &&
+              _daysUntil(request) <= 1 &&
+              _daysUntil(request) >= 0,
         )
         .toList();
     return Column(
@@ -400,6 +534,53 @@ class _PrintablesScreenState extends State<PrintablesScreen>
             ],
           ),
         ),
+        if (widget.isAdmin && active.length >= 5 && subjects.isNotEmpty)
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            padding: const EdgeInsets.fromLTRB(12, 7, 12, 0),
+            child: Row(
+              children: [
+                ChoiceChip(
+                  label: const Text('All subjects'),
+                  selected: _subjectFilter == 'all',
+                  onSelected: (_) => setState(() => _subjectFilter = 'all'),
+                ),
+                for (final subject in subjects)
+                  Padding(
+                    padding: const EdgeInsets.only(left: 7),
+                    child: ChoiceChip(
+                      label: Text(AuthService.subjectLabel(subject)),
+                      selected: _subjectFilter == subject,
+                      onSelected: (_) =>
+                          setState(() => _subjectFilter = subject),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        if (widget.isAdmin && active.length >= 5 && urgent.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
+            child: Material(
+              color: AppTheme.danger.withValues(alpha: 0.09),
+              borderRadius: BorderRadius.circular(12),
+              child: Padding(
+                padding: const EdgeInsets.all(10),
+                child: Row(
+                  children: [
+                    const Icon(Icons.print_rounded, color: AppTheme.danger),
+                    const SizedBox(width: 9),
+                    Expanded(
+                      child: Text(
+                        '${urgent.length} paper(s) need printing ${urgent.any((request) => _daysUntil(request) == 0) ? 'today' : 'for tomorrow'}.',
+                        style: const TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
         const Padding(
           padding: EdgeInsets.fromLTRB(14, 8, 14, 4),
           child: Text(
@@ -414,37 +595,46 @@ class _PrintablesScreenState extends State<PrintablesScreen>
               ? ErrorStateView(message: _error!, onRetry: _load)
               : RefreshIndicator(
                   onRefresh: _load,
-                  child: ListView.builder(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    padding: const EdgeInsets.fromLTRB(10, 6, 10, 24),
-                    itemCount: visible.isEmpty ? 1 : visible.length,
-                    itemBuilder: (context, index) {
-                      if (visible.isEmpty) {
-                        return Padding(
+                  child: queue.isEmpty
+                      ? ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
                           padding: const EdgeInsets.all(36),
-                          child: Column(
-                            children: [
-                              const Icon(
-                                Icons.print_outlined,
-                                size: 48,
-                                color: AppTheme.textSecondary,
-                              ),
-                              const SizedBox(height: 12),
-                              Text(
-                                query.isNotEmpty || _filter != 'all'
-                                    ? 'No matching requests.'
-                                    : widget.isAdmin
-                                    ? 'No print requests yet.'
-                                    : 'Tap + to submit your first test paper.',
-                                textAlign: TextAlign.center,
-                              ),
-                            ],
-                          ),
-                        );
-                      }
-                      return _requestCard(visible[index]);
-                    },
-                  ),
+                          children: [
+                            Column(
+                              children: [
+                                const Icon(
+                                  Icons.print_outlined,
+                                  size: 48,
+                                  color: AppTheme.textSecondary,
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  query.isNotEmpty || _filter != 'all'
+                                      ? 'No matching requests.'
+                                      : widget.isAdmin
+                                      ? 'No print requests yet.'
+                                      : 'Tap + to submit your first test paper.',
+                                  textAlign: TextAlign.center,
+                                ),
+                              ],
+                            ),
+                          ],
+                        )
+                      : ListView(
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          padding: const EdgeInsets.fromLTRB(10, 0, 10, 24),
+                          children: widget.isAdmin
+                              ? [
+                                  for (final requests in grouped.values) ...[
+                                    _dateSectionHeader(requests),
+                                    _requestGrid(requests),
+                                  ],
+                                ]
+                              : [
+                                  for (final request in queue)
+                                    _requestCard(request),
+                                ],
+                        ),
                 ),
         ),
       ],
@@ -454,9 +644,11 @@ class _PrintablesScreenState extends State<PrintablesScreen>
   Widget _requestCard(PrintableRequest request) {
     final busy = _deletingAll || _busy.contains(request.id);
     final deleting = request.status == 'deleting';
+    final testNumber = printableTestNumber(request.fileName);
+    final compact = widget.isAdmin;
     return Card(
       child: Padding(
-        padding: const EdgeInsets.all(16),
+        padding: EdgeInsets.all(compact ? 12 : 16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
@@ -476,19 +668,32 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        request.title,
-                        style: const TextStyle(
-                          fontSize: 17,
+                        compact
+                            ? '${AuthService.subjectLabel(request.subjectCode)}${testNumber == null ? '' : ' • Test $testNumber'}'
+                            : request.title,
+                        style: TextStyle(
+                          fontSize: compact ? 15 : 17,
                           fontWeight: FontWeight.w800,
                         ),
                       ),
+                      if (compact)
+                        Text(
+                          request.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(
+                            fontSize: 12,
+                            color: AppTheme.textSecondary,
+                          ),
+                        ),
                       Text(
                         '${request.batchName} · ${AuthService.subjectLabel(request.subjectCode)}',
                       ),
-                      Text(
-                        request.teacherName,
-                        style: const TextStyle(color: AppTheme.textSecondary),
-                      ),
+                      if (!compact)
+                        Text(
+                          request.teacherName,
+                          style: const TextStyle(color: AppTheme.textSecondary),
+                        ),
                     ],
                   ),
                 ),
@@ -510,18 +715,26 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                 ),
               ],
             ),
-            const SizedBox(height: 10),
+            SizedBox(height: compact ? 6 : 10),
             Wrap(
-              spacing: 18,
-              runSpacing: 6,
+              spacing: 8,
+              runSpacing: 3,
               children: [
-                Text(
-                  'Test: ${DateFormat('EEE, dd MMM yyyy').format(request.testDate)}',
+                if (!compact)
+                  Text(
+                    'Test: ${DateFormat('EEE, dd MMM yyyy').format(request.testDate)}',
+                  ),
+                Chip(
+                  visualDensity: VisualDensity.compact,
+                  label: Text('${request.copies} copies'),
+                  avatar: const Icon(Icons.print_outlined, size: 16),
                 ),
-                Text(
-                  '${request.copies} copies',
-                  style: const TextStyle(fontWeight: FontWeight.w800),
-                ),
+                if (testNumber != null)
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    label: Text('Test $testNumber'),
+                    avatar: const Icon(Icons.assignment_outlined, size: 16),
+                  ),
                 Chip(
                   visualDensity: VisualDensity.compact,
                   label: Text(
@@ -541,22 +754,25 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                 padding: const EdgeInsets.only(top: 8),
                 child: Text(request.notes),
               ),
-            const SizedBox(height: 8),
+            SizedBox(height: compact ? 5 : 8),
             Text(
               request.fileName,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               style: const TextStyle(
                 fontSize: 12,
                 color: AppTheme.textSecondary,
               ),
             ),
-            Text(
-              'Available until ${DateFormat('dd MMM yyyy, h:mm a').format(request.expiresAt.add(const Duration(hours: 5)).subtract(const Duration(minutes: 1)))} PKT',
-              style: const TextStyle(
-                fontSize: 12,
-                color: AppTheme.textSecondary,
+            if (!compact)
+              Text(
+                'Available until ${DateFormat('dd MMM yyyy, h:mm a').format(request.expiresAt.add(const Duration(hours: 5)).subtract(const Duration(minutes: 1)))} PKT',
+                style: const TextStyle(
+                  fontSize: 12,
+                  color: AppTheme.textSecondary,
+                ),
               ),
-            ),
-            const SizedBox(height: 8),
+            SizedBox(height: compact ? 3 : 8),
             if (busy) const LinearProgressIndicator(),
             Wrap(
               spacing: 8,
@@ -568,6 +784,12 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                       : () => _action(request, 'download'),
                   icon: const Icon(Icons.download_rounded),
                   label: const Text('Download'),
+                  style: compact
+                      ? TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        )
+                      : null,
                 ),
                 TextButton.icon(
                   onPressed: busy || deleting
@@ -585,6 +807,12 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                         ? 'Compact / Open in Word'
                         : 'Open in Word',
                   ),
+                  style: compact
+                      ? TextButton.styleFrom(
+                          visualDensity: VisualDensity.compact,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        )
+                      : null,
                 ),
                 if (widget.isAdmin)
                   TextButton.icon(
@@ -599,6 +827,12 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                     label: Text(
                       request.isPrinted ? 'Mark pending' : 'Mark printed',
                     ),
+                    style: compact
+                        ? TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          )
+                        : null,
                   ),
                 if (!widget.isAdmin)
                   TextButton.icon(
@@ -610,7 +844,13 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                   ),
                 TextButton.icon(
                   onPressed: busy ? null : () => _delete(request: request),
-                  style: TextButton.styleFrom(foregroundColor: AppTheme.danger),
+                  style: TextButton.styleFrom(
+                    foregroundColor: AppTheme.danger,
+                    visualDensity: compact ? VisualDensity.compact : null,
+                    tapTargetSize: compact
+                        ? MaterialTapTargetSize.shrinkWrap
+                        : null,
+                  ),
                   icon: const Icon(Icons.delete_outline),
                   label: Text(deleting ? 'Retry delete' : 'Delete'),
                 ),

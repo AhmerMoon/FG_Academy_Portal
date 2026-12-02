@@ -208,7 +208,10 @@ def _build_pdf(grouped: dict[str, list[dict[str, Any]]]) -> None:
             # The supplied handwritten source is specifically November 2026.
             # On later runs, use the corrected fee stored in Supabase instead.
             if today.year == 2026 and today.month == 12:
-                fee = NOVEMBER_2026_FEES.get(class_name, {}).get(str(student.get("name", "")))
+                fee = NOVEMBER_2026_FEES.get(class_name, {}).get(
+                    str(student.get("name", "")),
+                    student.get("default_fee"),
+                )
             else:
                 fee = student.get("default_fee")
             if fee is not None:
