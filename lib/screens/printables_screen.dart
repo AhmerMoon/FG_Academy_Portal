@@ -260,9 +260,21 @@ class _PrintablesScreenState extends State<PrintablesScreen>
             folders: _downloadFolders(request),
           );
           if (saved) {
+            final opensOnWindows =
+                !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
+            if (opensOnWindows) {
+              await openPrintableWord(
+                bytes,
+                request.fileName,
+                printableMimeType(request.fileName),
+                folders: _downloadFolders(request),
+              );
+            }
             _message(
               kIsWeb
                   ? 'Download started.'
+                  : opensOnWindows
+                  ? 'File saved in Academy Portal Data and opened.'
                   : 'File saved in Academy Portal Data.',
             );
           }
