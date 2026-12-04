@@ -115,10 +115,12 @@ Future<bool> savePrintable(
   return true;
 }
 
-Future<void> openPrintableWord(
+Future<String?> openPrintableWord(
   Uint8List bytes,
   String name,
-  String mimeType,
-) async {
+  String mimeType, {
+  List<String> folders = const [],
+}) async {
   await savePrintable(bytes, name, mimeType);
+  return null;
 }

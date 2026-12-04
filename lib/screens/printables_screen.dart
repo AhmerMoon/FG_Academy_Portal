@@ -128,22 +128,23 @@ class _PrintablesScreenState extends State<PrintablesScreen>
   }
 
   List<String> _downloadFolders(PrintableRequest request) {
-    final root = request.isTestSession ? 'Test Session' : 'Normal Tests';
+    if (request.isTestSession) {
+      final level = RegExp(
+        r'9|10|11|12',
+      ).firstMatch(request.batchName)?.group(0);
+      return <String>[
+        'Test Session',
+        level ?? request.batchName,
+        AuthService.subjectLabel(request.subjectCode),
+      ];
+    }
+
     final folders = <String>[
-      root,
+      'Normal Tests',
       request.batchName,
       AuthService.subjectLabel(request.subjectCode),
     ];
-    if (request.isTestSession) {
-      final number = printableTestNumber(request.fileName);
-      folders.add(
-        number == null
-            ? DateFormat('yyyy-MM-dd').format(request.testDate)
-            : 'Test $number',
-      );
-    } else {
-      folders.add(DateFormat('yyyy-MM-dd').format(request.testDate));
-    }
+    folders.add(DateFormat('yyyy-MM-dd').format(request.testDate));
     return folders;
   }
 
@@ -262,7 +263,7 @@ class _PrintablesScreenState extends State<PrintablesScreen>
             _message(
               kIsWeb
                   ? 'Download started.'
-                  : 'File saved. On Windows it is in Academy Portal Data / Printables.',
+                  : 'File saved in Academy Portal Data.',
             );
           }
         } else if (request.isPdf) {
@@ -283,22 +284,24 @@ class _PrintablesScreenState extends State<PrintablesScreen>
               compacted.bytes,
               compacted.fileName,
               printableMimeType(compacted.fileName),
+              folders: _downloadFolders(request),
             );
             _message(
               compacted.wasCompacted
                   ? 'Space-saved copy created from a ${compacted.detectedPages}-page paper: '
                         '${compacted.optionGroupsCompacted} option group(s) arranged, '
-                        '${compacted.blankLinesRemoved} extra blank line(s) removed. Review it in Word before printing ${request.copies} copies.'
-                  : 'This paper is already detected as one page, so it was opened unchanged.',
+                        '${compacted.blankLinesRemoved} extra blank line(s) removed. Saved and opened in Word; review before printing ${request.copies} copies.'
+                  : 'This paper is already detected as one page, so it was saved and opened unchanged.',
             );
           } else {
             await openPrintableWord(
               bytes,
               request.fileName,
               printableMimeType(request.fileName),
+              folders: _downloadFolders(request),
             );
             _message(
-              'Legacy DOC opened unchanged. Save it as DOCX in Word to use automatic space saving.',
+              'Legacy DOC saved and opened unchanged. Save it as DOCX in Word to use automatic space saving.',
             );
           }
         }

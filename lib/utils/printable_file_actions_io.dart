@@ -17,24 +17,7 @@ Future<bool> savePrintable(
   List<String> folders = const [],
 }) async {
   if (Platform.isWindows) {
-    final appDirectory = File(Platform.resolvedExecutable).parent;
-    final safeFolders = folders
-        .map(_safePathPart)
-        .where((part) => part.isNotEmpty)
-        .toList();
-    final directory = Directory(
-      [
-        appDirectory.path,
-        'Academy Portal Data',
-        'Printables',
-        ...safeFolders,
-      ].join(Platform.pathSeparator),
-    );
-    await directory.create(recursive: true);
-    final file = File(
-      '${directory.path}${Platform.pathSeparator}${_safeFileName(name)}',
-    );
-    await file.writeAsBytes(bytes, flush: true);
+    await _saveWindowsPrintable(bytes, name, folders);
     return true;
   }
   final path = await FilePicker.saveFile(
@@ -44,6 +27,31 @@ Future<bool> savePrintable(
     mimeType: mimeType,
   );
   return path != null;
+}
+
+Future<File> _saveWindowsPrintable(
+  Uint8List bytes,
+  String name,
+  List<String> folders,
+) async {
+  final appDirectory = File(Platform.resolvedExecutable).parent;
+  final safeFolders = folders
+      .map(_safePathPart)
+      .where((part) => part.isNotEmpty)
+      .toList();
+  final directory = Directory(
+    [
+      appDirectory.path,
+      'Academy Portal Data',
+      ...safeFolders,
+    ].join(Platform.pathSeparator),
+  );
+  await directory.create(recursive: true);
+  final file = File(
+    '${directory.path}${Platform.pathSeparator}${_safeFileName(name)}',
+  );
+  await file.writeAsBytes(bytes, flush: true);
+  return file;
 }
 
 String _safePathPart(String value) => value
@@ -56,11 +64,22 @@ String _safeFileName(String value) {
   return safe.isEmpty ? 'printable' : safe;
 }
 
-Future<void> openPrintableWord(
+Future<String?> openPrintableWord(
   Uint8List bytes,
   String name,
-  String mimeType,
-) async {
+  String mimeType, {
+  List<String> folders = const [],
+}) async {
+  if (Platform.isWindows) {
+    final file = await _saveWindowsPrintable(bytes, name, folders);
+    final result = await OpenFilex.open(file.path, type: mimeType);
+    if (result.type != ResultType.done) {
+      throw StateError(
+        'The file was saved, but Word or a compatible document viewer could not open it.',
+      );
+    }
+    return file.path;
+  }
   final root = await getTemporaryDirectory();
   final directory = Directory(
     '${root.path}${Platform.pathSeparator}academy_printables',
@@ -90,4 +109,5 @@ Future<void> openPrintableWord(
       'Install Word or a compatible document viewer, or download the file.',
     );
   }
+  return null;
 }
