@@ -9,6 +9,7 @@ class DocxSpaceSaverResult {
     required this.bytes,
     required this.fileName,
     required this.wasCompacted,
+    required this.inkOptimized,
     required this.detectedPages,
     required this.optionGroupsCompacted,
     required this.blankLinesRemoved,
@@ -17,6 +18,7 @@ class DocxSpaceSaverResult {
   final Uint8List bytes;
   final String fileName;
   final bool wasCompacted;
+  final bool inkOptimized;
   final int detectedPages;
   final int optionGroupsCompacted;
   final int blankLinesRemoved;
@@ -46,6 +48,7 @@ Future<DocxSpaceSaverResult> compactDocx(
     bytes: result['bytes']! as Uint8List,
     fileName: result['fileName']! as String,
     wasCompacted: result['wasCompacted']! as bool,
+    inkOptimized: result['inkOptimized']! as bool,
     detectedPages: result['detectedPages']! as int,
     optionGroupsCompacted: result['optionGroupsCompacted']! as int,
     blankLinesRemoved: result['blankLinesRemoved']! as int,
@@ -83,25 +86,43 @@ Map<String, Object> _compactPayload(Map<String, Object> input) {
   }
 
   final detectedPages = _detectPageCount(archive, document);
-  if (detectedPages <= 1) {
+  final inkOptimized =
+      _hasInkHeavyFormatting(document) ||
+      archive.files
+          .where(
+            (file) =>
+                file.isFile &&
+                (file.name == 'word/styles.xml' ||
+                    RegExp(
+                      r'^word/(?:header|footer)\d*\.xml$',
+                    ).hasMatch(file.name)),
+          )
+          .any((file) => _xmlHasInkHeavyFormatting(file.content));
+  if (detectedPages <= 1 && !inkOptimized) {
     return <String, Object>{
       'bytes': bytes,
       'fileName': fileName,
       'wasCompacted': false,
+      'inkOptimized': false,
       'detectedPages': 1,
       'optionGroupsCompacted': 0,
       'blankLinesRemoved': 0,
     };
   }
 
-  _normalizeMetadataWraps(body);
-  _compactPageMargins(body);
-  _compactMetadataRows(body);
-  final blankLinesRemoved = _collapseBlankParagraphs(body);
-  final optionGroupsCompacted =
-      _compactInlineOptionGroups(body) + _compactOptionGroups(body);
-  _compactParagraphFormatting(document);
-  _compactTableMargins(document);
+  var blankLinesRemoved = 0;
+  var optionGroupsCompacted = 0;
+  if (detectedPages > 1) {
+    _normalizeMetadataWraps(body);
+    _compactPageMargins(body);
+    _compactMetadataRows(body);
+    blankLinesRemoved = _collapseBlankParagraphs(body);
+    optionGroupsCompacted =
+        _compactInlineOptionGroups(body) + _compactOptionGroups(body);
+    _compactParagraphFormatting(document);
+    _compactTableMargins(document);
+  }
+  if (inkOptimized) _makePrintFriendly(document);
 
   final output = Archive();
   for (final file in archive.files) {
@@ -113,9 +134,12 @@ Map<String, Object> _compactPayload(Map<String, Object> input) {
       'word/document.xml' => Uint8List.fromList(
         utf8.encode(document.toXmlString()),
       ),
-      'word/styles.xml' => _compactStyles(file.content),
+      'word/styles.xml' => _compactStyles(
+        file.content,
+        printFriendly: inkOptimized,
+      ),
       _ when RegExp(r'^word/(?:header|footer)\d*\.xml$').hasMatch(file.name) =>
-        _compactHeaderOrFooter(file.content),
+        _compactHeaderOrFooter(file.content, printFriendly: inkOptimized),
       _ => file.content,
     };
     final copy = ArchiveFile.bytes(file.name, content)
@@ -128,8 +152,11 @@ Map<String, Object> _compactPayload(Map<String, Object> input) {
   final base = fileName.substring(0, fileName.length - 5);
   return <String, Object>{
     'bytes': encoded,
-    'fileName': '${base}_SPACE_SAVED.docx',
-    'wasCompacted': true,
+    'fileName': detectedPages > 1
+        ? '${base}_SPACE_SAVED.docx'
+        : '${base}_PRINT_READY.docx',
+    'wasCompacted': detectedPages > 1,
+    'inkOptimized': inkOptimized,
     'detectedPages': detectedPages,
     'optionGroupsCompacted': optionGroupsCompacted,
     'blankLinesRemoved': blankLinesRemoved,
@@ -198,7 +225,10 @@ int _detectPageCount(Archive archive, XmlDocument document) {
   return (layoutLines / 54).ceil().clamp(1, 1000);
 }
 
-Uint8List _compactHeaderOrFooter(Uint8List bytes) {
+Uint8List _compactHeaderOrFooter(
+  Uint8List bytes, {
+  required bool printFriendly,
+}) {
   try {
     final document = XmlDocument.parse(utf8.decode(bytes));
     for (final paragraph in document.descendants.whereType<XmlElement>().where(
@@ -209,6 +239,7 @@ Uint8List _compactHeaderOrFooter(Uint8List bytes) {
       }
     }
     _compactTableMargins(document);
+    if (printFriendly) _makePrintFriendly(document);
     return Uint8List.fromList(utf8.encode(document.toXmlString()));
   } catch (_) {
     return bytes;
@@ -808,7 +839,7 @@ void _shrinkTwelvePointRuns(XmlElement paragraph) {
   }
 }
 
-Uint8List _compactStyles(Uint8List bytes) {
+Uint8List _compactStyles(Uint8List bytes, {required bool printFriendly}) {
   try {
     final styles = XmlDocument.parse(utf8.decode(bytes));
     final targets = <XmlElement>[];
@@ -832,9 +863,89 @@ Uint8List _compactStyles(Uint8List bytes) {
         }
       }
     }
+    if (printFriendly) _makePrintFriendly(styles);
     return Uint8List.fromList(utf8.encode(styles.toXmlString()));
   } catch (_) {
     return bytes;
+  }
+}
+
+bool _xmlHasInkHeavyFormatting(Uint8List bytes) {
+  try {
+    return _hasInkHeavyFormatting(XmlDocument.parse(utf8.decode(bytes)));
+  } catch (_) {
+    return false;
+  }
+}
+
+bool _hasInkHeavyFormatting(XmlDocument document) {
+  for (final element in document.descendants.whereType<XmlElement>()) {
+    switch (element.name.local) {
+      case 'color':
+        final color = _attribute(element, 'val')?.toUpperCase();
+        if (color != null && color != '000000' && color != 'AUTO') return true;
+        if (_attribute(element, 'themeColor') != null) return true;
+        break;
+      case 'highlight':
+        final highlight = _attribute(element, 'val')?.toLowerCase();
+        if (highlight != null && highlight != 'white' && highlight != 'none') {
+          return true;
+        }
+        break;
+      case 'shd':
+        final fill = _attribute(element, 'fill')?.toUpperCase();
+        if (fill != null && fill != 'FFFFFF' && fill != 'AUTO') {
+          return true;
+        }
+        final shading = _attribute(element, 'val')?.toLowerCase();
+        if (shading != null && shading != 'clear' && shading != 'nil') {
+          return true;
+        }
+        break;
+      case 'background':
+        final background = _attribute(element, 'color')?.toUpperCase();
+        if (background != null &&
+            background != 'FFFFFF' &&
+            background != 'AUTO') {
+          return true;
+        }
+        break;
+    }
+  }
+  return false;
+}
+
+void _makePrintFriendly(XmlDocument document) {
+  for (final element in document.descendants.whereType<XmlElement>()) {
+    switch (element.name.local) {
+      case 'color':
+        _setAttribute(element, 'val', '000000');
+        _removeAttribute(element, 'themeColor');
+        _removeAttribute(element, 'themeTint');
+        _removeAttribute(element, 'themeShade');
+        break;
+      case 'highlight':
+        _setAttribute(element, 'val', 'white');
+        _removeAttribute(element, 'themeColor');
+        _removeAttribute(element, 'themeTint');
+        _removeAttribute(element, 'themeShade');
+        break;
+      case 'shd':
+        _setAttribute(element, 'val', 'clear');
+        _setAttribute(element, 'color', 'auto');
+        _setAttribute(element, 'fill', 'FFFFFF');
+        _removeAttribute(element, 'themeColor');
+        _removeAttribute(element, 'themeFill');
+        _removeAttribute(element, 'themeFillTint');
+        _removeAttribute(element, 'themeFillShade');
+        break;
+      case 'background':
+        _setAttribute(element, 'color', 'FFFFFF');
+        _removeAttribute(element, 'themeColor');
+        _removeAttribute(element, 'themeTint');
+        _removeAttribute(element, 'themeShade');
+        break;
+    }
   }
 }
 

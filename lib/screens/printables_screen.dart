@@ -302,7 +302,11 @@ class _PrintablesScreenState extends State<PrintablesScreen>
               compacted.wasCompacted
                   ? 'Space-saved copy created from a ${compacted.detectedPages}-page paper: '
                         '${compacted.optionGroupsCompacted} option group(s) arranged, '
-                        '${compacted.blankLinesRemoved} extra blank line(s) removed. Saved and opened in Word; review before printing ${request.copies} copies.'
+                        '${compacted.blankLinesRemoved} extra blank line(s) removed'
+                        '${compacted.inkOptimized ? '; color fills were changed to white and text to black' : ''}. '
+                        'Saved and opened in Word; review before printing ${request.copies} copies.'
+                  : compacted.inkOptimized
+                  ? 'This one-page paper was made print-ready: color fills were changed to white and text to black. Saved and opened in Word.'
                   : 'This paper is already detected as one page, so it was saved and opened unchanged.',
             );
           } else {

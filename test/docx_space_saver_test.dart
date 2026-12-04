@@ -60,6 +60,59 @@ void main() {
   });
 
   test(
+    'creates a black-and-white print-ready copy when a one-page paper has color fills',
+    () async {
+      final input = _docx(
+        '<?xml version="1.0" encoding="UTF-8"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">'
+        '<w:body><w:p><w:pPr><w:shd w:val="solid" w:fill="2E75B6"/></w:pPr>'
+        '<w:r><w:rPr><w:color w:val="FFFFFF"/><w:highlight w:val="yellow"/></w:rPr>'
+        '<w:t>Colored heading</w:t></w:r></w:p><w:sectPr/></w:body></w:document>',
+        pages: 1,
+      );
+
+      final result = await compactDocx(input, 'colored.docx');
+      expect(result.wasCompacted, isFalse);
+      expect(result.inkOptimized, isTrue);
+      expect(result.fileName, 'colored_PRINT_READY.docx');
+
+      final archive = ZipDecoder().decodeBytes(result.bytes);
+      final xml = XmlDocument.parse(
+        utf8.decode(
+          archive.files
+              .singleWhere((file) => file.name == 'word/document.xml')
+              .content,
+        ),
+      );
+      final color = xml.descendants.whereType<XmlElement>().singleWhere(
+        (element) => element.name.local == 'color',
+      );
+      final highlight = xml.descendants.whereType<XmlElement>().singleWhere(
+        (element) => element.name.local == 'highlight',
+      );
+      final shading = xml.descendants.whereType<XmlElement>().singleWhere(
+        (element) => element.name.local == 'shd',
+      );
+      expect(
+        color.attributes.singleWhere((attr) => attr.name.local == 'val').value,
+        '000000',
+      );
+      expect(
+        highlight.attributes
+            .singleWhere((attr) => attr.name.local == 'val')
+            .value,
+        'white',
+      );
+      expect(
+        shading.attributes
+            .singleWhere((attr) => attr.name.local == 'fill')
+            .value,
+        'FFFFFF',
+      );
+    },
+  );
+
+  test(
     'compacts safe MCQ options while preserving a presentable heading',
     () async {
       final input = _docx(
