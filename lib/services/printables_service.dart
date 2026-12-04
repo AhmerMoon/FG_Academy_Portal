@@ -22,10 +22,26 @@ class PrintablesService {
   }
 
   Future<List<Map<String, dynamic>>> fetchChoices() async {
-    final result = await _client.rpc('printable_submission_choices');
-    return (result as List)
-        .map((row) => Map<String, dynamic>.from(row as Map))
-        .toList();
+    final results = await Future.wait<dynamic>([
+      _client.rpc('printable_submission_choices'),
+      _client.rpc('printable_class_strengths'),
+    ]);
+    final strengths = <int, int>{
+      for (final row in results[1] as List)
+        (row['class_level'] as num).toInt(): (row['suggested_copies'] as num)
+            .toInt(),
+    };
+    return (results[0] as List).map((row) {
+      final choice = Map<String, dynamic>.from(row as Map);
+      final level = int.tryParse(
+        RegExp(
+              r'\d+',
+            ).firstMatch(choice['batch_name']?.toString() ?? '')?.group(0) ??
+            '',
+      );
+      choice['suggested_copies'] = level == null ? null : strengths[level];
+      return choice;
+    }).toList();
   }
 
   Future<void> submit({

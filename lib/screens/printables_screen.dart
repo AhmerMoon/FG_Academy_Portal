@@ -314,10 +314,22 @@ class _PrintablesScreenState extends State<PrintablesScreen>
     return request.testDate.difference(pakistanToday()).inDays;
   }
 
+  DateTime _nextPrintingDate() {
+    final today = pakistanToday();
+    return today.weekday == DateTime.saturday
+        ? today.add(const Duration(days: 2))
+        : today.add(const Duration(days: 1));
+  }
+
+  bool _needsPrintingNow(PrintableRequest request) {
+    return DateUtils.isSameDay(request.testDate, pakistanToday()) ||
+        DateUtils.isSameDay(request.testDate, _nextPrintingDate());
+  }
+
   int _urgencyRank(PrintableRequest request) {
     final days = _daysUntil(request);
     if (days == 0) return 0;
-    if (days == 1) return 1;
+    if (DateUtils.isSameDay(request.testDate, _nextPrintingDate())) return 1;
     if (days > 1) return 2;
     return 3;
   }
@@ -349,6 +361,10 @@ class _PrintablesScreenState extends State<PrintablesScreen>
   String _dateHeading(PrintableRequest request) {
     final days = _daysUntil(request);
     final date = DateFormat('EEE, dd MMM').format(request.testDate);
+    if (DateUtils.isSameDay(request.testDate, _nextPrintingDate()) &&
+        pakistanToday().weekday == DateTime.saturday) {
+      return 'MONDAY - $date';
+    }
     if (days == 0) return 'TODAY • $date';
     if (days == 1) return 'TOMORROW • $date';
     if (days < 0) return 'PAST TEST • $date';
@@ -357,18 +373,13 @@ class _PrintablesScreenState extends State<PrintablesScreen>
 
   Widget _dateSectionHeader(List<PrintableRequest> requests) {
     final first = requests.first;
-    final days = _daysUntil(first);
-    final urgent = days == 0 || days == 1;
+    final urgent = _needsPrintingNow(first);
     final copies = requests.fold<int>(
       0,
       (sum, request) => sum + request.copies,
     );
     final pending = requests.where((request) => !request.isPrinted).length;
-    final color = days == 0
-        ? AppTheme.danger
-        : days == 1
-        ? const Color(0xFFE08A00)
-        : AppTheme.fgNavyBlue;
+    final color = urgent ? AppTheme.danger : AppTheme.fgNavyBlue;
     return Container(
       margin: const EdgeInsets.fromLTRB(2, 14, 2, 7),
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
@@ -449,12 +460,7 @@ class _PrintablesScreenState extends State<PrintablesScreen>
     final subjects =
         active.map((request) => request.subjectCode).toSet().toList()..sort();
     final urgent = queue
-        .where(
-          (request) =>
-              !request.isPrinted &&
-              _daysUntil(request) <= 1 &&
-              _daysUntil(request) >= 0,
-        )
+        .where((request) => !request.isPrinted && _needsPrintingNow(request))
         .toList();
     return Column(
       children: [
@@ -558,7 +564,7 @@ class _PrintablesScreenState extends State<PrintablesScreen>
               ],
             ),
           ),
-        if (widget.isAdmin && active.length >= 5 && urgent.isNotEmpty)
+        if (widget.isAdmin && urgent.isNotEmpty)
           Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 12, 0),
             child: Material(
@@ -572,7 +578,11 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                     const SizedBox(width: 9),
                     Expanded(
                       child: Text(
-                        '${urgent.length} paper(s) need printing ${urgent.any((request) => _daysUntil(request) == 0) ? 'today' : 'for tomorrow'}.',
+                        '${urgent.length} paper(s) need printing ${urgent.any((request) => _daysUntil(request) == 0)
+                            ? 'today'
+                            : pakistanToday().weekday == DateTime.saturday
+                            ? 'for Monday'
+                            : 'for tomorrow'}.',
                         style: const TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ),
@@ -646,7 +656,16 @@ class _PrintablesScreenState extends State<PrintablesScreen>
     final deleting = request.status == 'deleting';
     final testNumber = printableTestNumber(request.fileName);
     final compact = widget.isAdmin;
+    final printDue =
+        widget.isAdmin && !request.isPrinted && _needsPrintingNow(request);
     return Card(
+      color: printDue ? AppTheme.danger.withValues(alpha: 0.055) : null,
+      shape: printDue
+          ? RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(12),
+              side: const BorderSide(color: AppTheme.danger, width: 1.2),
+            )
+          : null,
       child: Padding(
         padding: EdgeInsets.all(compact ? 12 : 16),
         child: Column(
@@ -659,7 +678,7 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                   request.isPdf
                       ? Icons.picture_as_pdf_outlined
                       : Icons.description_outlined,
-                  color: AppTheme.fgNavyBlue,
+                  color: printDue ? AppTheme.danger : AppTheme.fgNavyBlue,
                   size: 30,
                 ),
                 const SizedBox(width: 10),
@@ -921,7 +940,7 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
   final _form = GlobalKey<FormState>();
   final _copies = TextEditingController();
   int _choice = 0;
-  DateTime _date = pakistanToday().add(const Duration(days: 1));
+  DateTime? _date;
   Uint8List? _bytes;
   String? _fileName;
   String? _error;
@@ -950,6 +969,8 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
                 classLevel,
       );
       if (index >= 0) _choice = index;
+    } else {
+      _applySuggestedCopies();
     }
   }
 
@@ -957,6 +978,14 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
   void dispose() {
     _copies.dispose();
     super.dispose();
+  }
+
+  void _applySuggestedCopies() {
+    final raw = widget.choices[_choice]['suggested_copies'];
+    final copies = raw is num ? raw.toInt() : int.tryParse('$raw');
+    if (copies != null && copies > 0) {
+      _copies.text = copies.toString();
+    }
   }
 
   Future<void> _pick() async {
@@ -993,6 +1022,12 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
 
   Future<void> _submit() async {
     if (!_form.currentState!.validate()) return;
+    final testDate = _date;
+    if (testDate == null ||
+        (widget.editing == null && !testDate.isAfter(pakistanToday()))) {
+      setState(() => _error = 'Select a future test date before submitting.');
+      return;
+    }
     if (_bytes == null && widget.editing == null) {
       setState(() => _error = 'Attach your test paper first.');
       return;
@@ -1008,7 +1043,7 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
           widget.editing!,
           batchId: choice['batch_id'] as String,
           subjectCode: choice['subject_code'] as String,
-          testDate: _date,
+          testDate: testDate,
           copies: int.parse(_copies.text.trim()),
           fileName: _fileName!,
           bytes: _bytes,
@@ -1022,7 +1057,7 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
           title: _fileName!.length > 120
               ? _fileName!.substring(0, 120)
               : _fileName!,
-          testDate: _date,
+          testDate: testDate,
           copies: int.parse(_copies.text.trim()),
           notes: '',
           fileName: _fileName!,
@@ -1088,7 +1123,10 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
                   ],
                   onChanged: _submitting
                       ? null
-                      : (value) => setState(() => _choice = value!),
+                      : (value) => setState(() {
+                          _choice = value!;
+                          if (widget.editing == null) _applySuggestedCopies();
+                        }),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
@@ -1098,8 +1136,10 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
                           final today = pakistanToday();
                           final date = await showDatePicker(
                             context: context,
-                            initialDate: _date.isBefore(today) ? today : _date,
-                            firstDate: today,
+                            initialDate: _date != null && _date!.isAfter(today)
+                                ? _date!
+                                : today.add(const Duration(days: 1)),
+                            firstDate: today.add(const Duration(days: 1)),
                             lastDate: today.add(const Duration(days: 366)),
                           );
                           if (date != null && mounted) {
@@ -1108,7 +1148,9 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
                         },
                   icon: const Icon(Icons.calendar_month_outlined),
                   label: Text(
-                    'Test: ${DateFormat('EEE, dd MMM yyyy').format(_date)}',
+                    _date == null
+                        ? 'Select test date (required)'
+                        : 'Test: ${DateFormat('EEE, dd MMM yyyy').format(_date!)}',
                   ),
                 ),
                 const SizedBox(height: 12),
@@ -1118,6 +1160,7 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                     labelText: 'Number of copies',
+                    helperText: 'Auto-filled from the total class strength.',
                   ),
                   validator: (value) {
                     final count = int.tryParse(value?.trim() ?? '');
@@ -1192,7 +1235,9 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Available through ${DateFormat('dd MMM yyyy').format(printableExpiry(_date).add(const Duration(hours: 5)).subtract(const Duration(days: 1)))}. Files are then automatically removed.',
+                  _date == null
+                      ? 'Select a test date to see when this file will be removed.'
+                      : 'Available through ${DateFormat('dd MMM yyyy').format(printableExpiry(_date!).add(const Duration(hours: 5)).subtract(const Duration(days: 1)))}. Files are then automatically removed.',
                   style: const TextStyle(
                     fontSize: 12,
                     color: AppTheme.textSecondary,
