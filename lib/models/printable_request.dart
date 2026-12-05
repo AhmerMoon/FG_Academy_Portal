@@ -89,7 +89,9 @@ class PrintableRequest {
   });
 
   bool get isPdf => printableExtension(fileName) == 'pdf';
-  bool get isTestSession => paperType == printablePaperTestSession;
+  // Printables are currently used only for the Test Session. Treat older
+  // records submitted before this simplification the same way as new papers.
+  bool get isTestSession => true;
   bool get isPrinted => status == 'printed';
   bool get isExpired => !expiresAt.isAfter(DateTime.now().toUtc());
 

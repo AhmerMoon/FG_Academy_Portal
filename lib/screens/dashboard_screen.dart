@@ -16,6 +16,7 @@ import '../utils/error_state_view.dart';
 import '../utils/list_sorting.dart';
 import '../widgets/academy_background.dart';
 import '../widgets/admin_insights_panel.dart';
+import '../widgets/student_profile_link.dart';
 import 'admin/admin_attendance_tab.dart';
 import 'admin/students_tab.dart';
 import 'login_screen.dart';
@@ -46,6 +47,8 @@ class _DashboardScreenState extends State<DashboardScreen>
   int _totalBatches = 0;
 
   List<Map<String, dynamic>> _batchStrengths = [];
+  List<_DashboardStudent> _weakStudents = const [];
+  List<_DashboardStudent> _newStudents = const [];
 
   bool _isLoadingStats = true;
   String? _statsError;
@@ -350,23 +353,34 @@ class _DashboardScreenState extends State<DashboardScreen>
 
   Future<void> _fetchDashboardStats() async {
     final supabase = Supabase.instance.client;
+    final now = DateTime.now();
+    final today = DateFormat('yyyy-MM-dd').format(now);
+    final monthStart = DateFormat(
+      'yyyy-MM-dd',
+    ).format(DateTime(now.year, now.month));
 
     try {
       final results = await Future.wait([
         supabase
             .from('students')
-            .select('id, batch_id')
+            .select('id, batch_id, name, contact_number, created_at')
             .eq('is_archived', false),
         supabase.from('batches').select('id, name, class_level'),
         supabase
             .from('attendance')
             .select('student_id,batch_id')
-            .eq('date', DateFormat('yyyy-MM-dd').format(DateTime.now())),
+            .eq('date', today),
+        supabase
+            .from('attendance')
+            .select('student_id,status')
+            .gte('date', monthStart)
+            .lte('date', today),
       ]);
 
       final students = results[0];
       final batches = results[1];
       final attendance = results[2];
+      final monthAttendance = results[3];
 
       final strengths = <String, int>{};
 
@@ -413,6 +427,65 @@ class _DashboardScreenState extends State<DashboardScreen>
       }).toList();
 
       final sorted = sortBatches(mapped);
+      final batchNames = <String, String>{
+        for (final batch in batches)
+          batch['id'].toString(): batch['name']?.toString() ?? 'Batch',
+      };
+      final monthlyStats = <String, _AttendanceSummary>{};
+      for (final row in monthAttendance) {
+        final studentId = row['student_id']?.toString();
+        if (studentId == null || !activeIds.contains(studentId)) continue;
+        final status = row['status']?.toString();
+        if (status != 'present' && status != 'absent') continue;
+        final current = monthlyStats[studentId] ?? const _AttendanceSummary();
+        monthlyStats[studentId] = current.copyWith(
+          marked: current.marked + 1,
+          absences: current.absences + (status == 'absent' ? 1 : 0),
+        );
+      }
+
+      final weekStart = DateTime(
+        now.year,
+        now.month,
+        now.day,
+      ).subtract(Duration(days: now.weekday - 1));
+      final dashboardStudents = students.map((student) {
+        final id = student['id'].toString();
+        final contact = student['contact_number']?.toString().trim();
+        return _DashboardStudent(
+          id: id,
+          name: student['name']?.toString() ?? 'Student',
+          batchName: batchNames[student['batch_id']?.toString()] ?? 'Batch',
+          joinedAt: DateTime.tryParse(
+            student['created_at']?.toString() ?? '',
+          )?.toLocal(),
+          contactMissing: contact == null || contact.isEmpty,
+          attendance: monthlyStats[id] ?? const _AttendanceSummary(),
+        );
+      }).toList();
+      final weakStudents =
+          dashboardStudents
+              .where(
+                (student) =>
+                    student.attendance.marked >= 3 &&
+                    student.attendance.absences >= 2,
+              )
+              .toList()
+            ..sort((a, b) {
+              final absent = b.attendance.absences.compareTo(
+                a.attendance.absences,
+              );
+              return absent != 0 ? absent : a.name.compareTo(b.name);
+            });
+      final newStudents =
+          dashboardStudents
+              .where(
+                (student) =>
+                    student.joinedAt != null &&
+                    !student.joinedAt!.isBefore(weekStart),
+              )
+              .toList()
+            ..sort((a, b) => b.joinedAt!.compareTo(a.joinedAt!));
 
       if (!mounted) return;
 
@@ -424,6 +497,8 @@ class _DashboardScreenState extends State<DashboardScreen>
         _batchStrengths = sorted
             .map((item) => Map<String, dynamic>.from(item))
             .toList();
+        _weakStudents = weakStudents;
+        _newStudents = newStudents;
 
         _isLoadingStats = false;
         _statsError = null;
@@ -1298,6 +1373,9 @@ class _DashboardScreenState extends State<DashboardScreen>
                   AdminInsightsPanel(key: ValueKey(_insightsRevision)),
 
                   const SizedBox(height: 14),
+                  _studentWatchCards(),
+
+                  const SizedBox(height: 14),
                   _strengthCard(),
 
                   if (isWindowsPlatform) ...[
@@ -1346,6 +1424,177 @@ class _DashboardScreenState extends State<DashboardScreen>
       ),
     );
   }
+
+  Widget _studentWatchCards() => LayoutBuilder(
+    builder: (context, constraints) {
+      final weak = _studentWatchCard(
+        title: 'Needs Follow-up',
+        icon: Icons.warning_amber_rounded,
+        color: AppTheme.danger,
+        students: _weakStudents,
+        emptyText:
+            'No students have 2+ absences from 3 or more marked days this month.',
+        kind: _StudentWatchKind.followUp,
+      );
+      final newStudents = _studentWatchCard(
+        title: 'New This Week',
+        icon: Icons.person_add_alt_1_rounded,
+        color: AppTheme.success,
+        students: _newStudents,
+        emptyText: 'No students were added since Monday.',
+        kind: _StudentWatchKind.newStudents,
+      );
+      return constraints.maxWidth >= 780
+          ? Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(child: weak),
+                const SizedBox(width: 14),
+                Expanded(child: newStudents),
+              ],
+            )
+          : Column(children: [weak, const SizedBox(height: 14), newStudents]);
+    },
+  );
+
+  Widget _studentWatchCard({
+    required String title,
+    required IconData icon,
+    required Color color,
+    required List<_DashboardStudent> students,
+    required String emptyText,
+    required _StudentWatchKind kind,
+  }) => Card(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(14, 13, 14, 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: color),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  title,
+                  style: const TextStyle(
+                    fontSize: 16,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              if (students.isNotEmpty)
+                TextButton(
+                  onPressed: () => _showStudentWatchList(title, students, kind),
+                  child: Text('View all (${students.length})'),
+                ),
+            ],
+          ),
+          if (students.isEmpty)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 7, 0, 5),
+              child: Text(
+                emptyText,
+                style: const TextStyle(
+                  color: AppTheme.textSecondary,
+                  fontSize: 12.5,
+                ),
+              ),
+            )
+          else
+            ...students
+                .take(4)
+                .map((student) => _studentWatchTile(student, kind)),
+        ],
+      ),
+    ),
+  );
+
+  Widget _studentWatchTile(_DashboardStudent student, _StudentWatchKind kind) {
+    final detail = kind == _StudentWatchKind.followUp
+        ? '${student.batchName} · ${student.attendance.absences} absent / ${student.attendance.marked} marked (${student.attendance.percent}% attendance)'
+        : '${student.batchName} · Joined ${DateFormat('EEE, dd MMM').format(student.joinedAt!)}';
+    return ListTile(
+      dense: true,
+      contentPadding: EdgeInsets.zero,
+      leading: CircleAvatar(
+        radius: 17,
+        backgroundColor:
+            (kind == _StudentWatchKind.followUp
+                    ? AppTheme.danger
+                    : AppTheme.success)
+                .withValues(alpha: 0.11),
+        foregroundColor: kind == _StudentWatchKind.followUp
+            ? AppTheme.danger
+            : AppTheme.success,
+        child: Icon(
+          kind == _StudentWatchKind.followUp
+              ? Icons.person_search_outlined
+              : Icons.person_add_alt_1_rounded,
+          size: 19,
+        ),
+      ),
+      title: StudentProfileLink(
+        studentId: student.id,
+        name: student.name,
+        style: const TextStyle(fontWeight: FontWeight.w700),
+      ),
+      subtitle: Text(
+        '$detail${student.contactMissing ? ' · Contact missing' : ''}',
+        maxLines: 2,
+        overflow: TextOverflow.ellipsis,
+      ),
+    );
+  }
+
+  Future<void> _showStudentWatchList(
+    String title,
+    List<_DashboardStudent> students,
+    _StudentWatchKind kind,
+  ) => showDialog<void>(
+    context: context,
+    builder: (dialogContext) => Dialog(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560, maxHeight: 680),
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(18, 12, 8, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      style: const TextStyle(
+                        fontSize: 19,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    onPressed: () => Navigator.pop(dialogContext),
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            Expanded(
+              child: ListView.builder(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 7,
+                ),
+                itemCount: students.length,
+                itemBuilder: (_, index) =>
+                    _studentWatchTile(students[index], kind),
+              ),
+            ),
+          ],
+        ),
+      ),
+    ),
+  );
 
   Widget _strengthCard() {
     final maximum = _batchStrengths.isEmpty
@@ -1448,6 +1697,43 @@ class _NavigationItem {
     required this.label,
     required this.icon,
     required this.selectedIcon,
+  });
+}
+
+enum _StudentWatchKind { followUp, newStudents }
+
+class _AttendanceSummary {
+  final int marked;
+  final int absences;
+
+  const _AttendanceSummary({this.marked = 0, this.absences = 0});
+
+  _AttendanceSummary copyWith({int? marked, int? absences}) =>
+      _AttendanceSummary(
+        marked: marked ?? this.marked,
+        absences: absences ?? this.absences,
+      );
+
+  int get percent => marked == 0
+      ? 100
+      : (((marked - absences) / marked) * 100).round().clamp(0, 100);
+}
+
+class _DashboardStudent {
+  final String id;
+  final String name;
+  final String batchName;
+  final DateTime? joinedAt;
+  final bool contactMissing;
+  final _AttendanceSummary attendance;
+
+  const _DashboardStudent({
+    required this.id,
+    required this.name,
+    required this.batchName,
+    required this.joinedAt,
+    required this.contactMissing,
+    required this.attendance,
   });
 }
 

@@ -1,7 +1,5 @@
-import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:path_provider/path_provider.dart';
 import 'package:share_plus/share_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -157,20 +155,18 @@ class AwardShareService {
   }
 
   Future<void> sharePreparedAwardList(PreparedAwardShare prepared) async {
-    final tempDirectory = await getTemporaryDirectory();
-
-    final file = File(
-      '${tempDirectory.path}/'
-      '${prepared.fileName}',
-    );
-
-    await file.writeAsBytes(prepared.pngBytes, flush: true);
-
     await SharePlus.instance.share(
       ShareParams(
-        files: [XFile(file.path)],
+        files: [
+          XFile.fromData(
+            prepared.pngBytes,
+            mimeType: 'image/png',
+            name: prepared.fileName,
+          ),
+        ],
         text: prepared.shareText,
         subject: prepared.shareText,
+        downloadFallbackEnabled: true,
       ),
     );
   }

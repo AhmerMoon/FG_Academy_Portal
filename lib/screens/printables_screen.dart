@@ -965,8 +965,6 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
   String? _error;
   bool _submitting = false;
   bool _picking = false;
-  String _paperType = printablePaperNormal;
-  bool _paperTypeTouched = false;
 
   @override
   void initState() {
@@ -976,8 +974,6 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
       _copies.text = request.copies.toString();
       _date = request.testDate;
       _fileName = request.fileName;
-      _paperType = request.paperType;
-      _paperTypeTouched = true;
       final classLevel = RegExp(r'\d+').firstMatch(request.batchName)?.group(0);
       final index = widget.choices.indexWhere(
         (choice) =>
@@ -1027,9 +1023,6 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
       setState(() {
         _fileName = file.name;
         _bytes = bytes;
-        if (!_paperTypeTouched) {
-          _paperType = inferPrintablePaperType(file.name);
-        }
         _error = null;
       });
     } catch (error) {
@@ -1066,7 +1059,7 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
           copies: int.parse(_copies.text.trim()),
           fileName: _fileName!,
           bytes: _bytes,
-          paperType: _paperType,
+          paperType: printablePaperTestSession,
         );
         if (!cleaned) widget.onCleanupPending?.call();
       } else {
@@ -1080,7 +1073,7 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
           copies: int.parse(_copies.text.trim()),
           notes: '',
           fileName: _fileName!,
-          paperType: _paperType,
+          paperType: printablePaperTestSession,
           bytes: _bytes!,
         );
       }
@@ -1187,48 +1180,6 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
                         ? 'Enter 1 to 5000 copies.'
                         : null;
                   },
-                ),
-                const SizedBox(height: 12),
-                const Text(
-                  'Paper type',
-                  style: TextStyle(fontWeight: FontWeight.w800),
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Expanded(
-                      child: CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: const Text('Normal Test'),
-                        value: _paperType == printablePaperNormal,
-                        onChanged: _submitting
-                            ? null
-                            : (_) => setState(() {
-                                _paperType = printablePaperNormal;
-                                _paperTypeTouched = true;
-                              }),
-                      ),
-                    ),
-                    Expanded(
-                      child: CheckboxListTile(
-                        contentPadding: EdgeInsets.zero,
-                        dense: true,
-                        title: const Text('Test Session'),
-                        value: _paperType == printablePaperTestSession,
-                        onChanged: _submitting
-                            ? null
-                            : (_) => setState(() {
-                                _paperType = printablePaperTestSession;
-                                _paperTypeTouched = true;
-                              }),
-                      ),
-                    ),
-                  ],
-                ),
-                const Text(
-                  'Choose one. If untouched, names such as “Test 1” or “Week 1” are detected automatically.',
-                  style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
                 ),
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
