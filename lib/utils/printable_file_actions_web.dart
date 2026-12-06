@@ -115,6 +115,15 @@ Future<bool> savePrintable(
   return true;
 }
 
+Future<void> ensureTestSessionDirectories() async {}
+
+Future<bool> savePrintableIfMissing(
+  Uint8List bytes,
+  String name,
+  String mimeType, {
+  List<String> folders = const [],
+}) => savePrintable(bytes, name, mimeType, folders: folders);
+
 Future<String?> openPrintableWord(
   Uint8List bytes,
   String name,

@@ -72,6 +72,7 @@ class _PrintablesScreenState extends State<PrintablesScreen>
   bool _refreshing = false;
   bool _openingForm = false;
   bool _deletingAll = false;
+  bool _savingAll = false;
   String? _error;
   String _filter = 'all';
   String _subjectFilter = 'all';
@@ -128,24 +129,57 @@ class _PrintablesScreenState extends State<PrintablesScreen>
   }
 
   List<String> _downloadFolders(PrintableRequest request) {
-    if (request.isTestSession) {
-      final level = RegExp(
-        r'9|10|11|12',
-      ).firstMatch(request.batchName)?.group(0);
-      return <String>[
-        'Test Session',
-        level ?? request.batchName,
-        AuthService.subjectLabel(request.subjectCode),
-      ];
-    }
-
-    final folders = <String>[
-      'Normal Tests',
-      request.batchName,
+    final level = RegExp(r'9|10|11|12').firstMatch(request.batchName)?.group(0);
+    return <String>[
+      'Test Session',
+      level ?? request.batchName,
       AuthService.subjectLabel(request.subjectCode),
     ];
-    folders.add(DateFormat('yyyy-MM-dd').format(request.testDate));
-    return folders;
+  }
+
+  bool get _canSaveAllOnWindows =>
+      widget.isAdmin &&
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.windows;
+
+  Future<void> _saveAllToQuestionBank() async {
+    if (_savingAll) return;
+    final requests = _requests.where((request) => !request.isExpired).toList();
+    if (requests.isEmpty) {
+      _message('There are no active printables to save.');
+      return;
+    }
+    setState(() => _savingAll = true);
+    var saved = 0;
+    var alreadySaved = 0;
+    var failed = 0;
+    try {
+      await ensureTestSessionDirectories();
+      for (final request in requests) {
+        try {
+          final bytes = await _service.download(request);
+          final added = await savePrintableIfMissing(
+            bytes,
+            request.fileName,
+            printableMimeType(request.fileName),
+            folders: _downloadFolders(request),
+          );
+          if (added) {
+            saved++;
+          } else {
+            alreadySaved++;
+          }
+        } catch (_) {
+          failed++;
+        }
+      }
+      if (!mounted) return;
+      _message(
+        'Question bank ready: $saved new file(s) saved, $alreadySaved already present${failed > 0 ? ', $failed failed' : ''}.',
+      );
+    } finally {
+      if (mounted) setState(() => _savingAll = false);
+    }
   }
 
   Future<void> _newRequest([PrintableRequest? editing]) async {
@@ -274,11 +308,20 @@ class _PrintablesScreenState extends State<PrintablesScreen>
               kIsWeb
                   ? 'Download started.'
                   : opensOnWindows
-                  ? 'File saved in Academy Portal Data and opened.'
-                  : 'File saved in Academy Portal Data.',
+                  ? 'File saved in Test Session folder and opened.'
+                  : 'File saved in the Test Session folder.',
             );
           }
         } else if (request.isPdf) {
+          if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
+            await savePrintable(
+              bytes,
+              request.fileName,
+              printableMimeType(request.fileName),
+              folders: _downloadFolders(request),
+            );
+            if (!mounted) return;
+          }
           await Navigator.of(context).push(
             MaterialPageRoute<void>(
               builder: (_) => _PrintablePdfPreview(
@@ -488,10 +531,31 @@ class _PrintablesScreenState extends State<PrintablesScreen>
           subtitle: widget.isAdmin
               ? 'Test papers and print requests'
               : 'Submit test papers for printing',
-          trailing: IconButton(
-            onPressed: () => _load(),
-            tooltip: 'Refresh',
-            icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (_canSaveAllOnWindows)
+                TextButton.icon(
+                  onPressed: _savingAll ? null : _saveAllToQuestionBank,
+                  style: TextButton.styleFrom(foregroundColor: Colors.white),
+                  icon: _savingAll
+                      ? const SizedBox(
+                          width: 18,
+                          height: 18,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : const Icon(Icons.save_alt_rounded, color: Colors.white),
+                  label: Text(_savingAll ? 'Saving…' : 'Save all'),
+                ),
+              IconButton(
+                onPressed: _savingAll ? null : _load,
+                tooltip: 'Refresh',
+                icon: const Icon(Icons.refresh_rounded, color: Colors.white),
+              ),
+            ],
           ),
         ),
         Padding(

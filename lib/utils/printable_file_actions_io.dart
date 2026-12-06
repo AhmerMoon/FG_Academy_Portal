@@ -29,29 +29,77 @@ Future<bool> savePrintable(
   return path != null;
 }
 
+/// Creates the complete on-PC question bank structure before any paper is
+/// saved. This makes the folders predictable for every administrator.
+Future<void> ensureTestSessionDirectories() async {
+  if (!Platform.isWindows) return;
+  final root = File(Platform.resolvedExecutable).parent;
+  const levels = ['9', '10', '11', '12'];
+  const subjects = [
+    'Physics',
+    'Chemistry',
+    'Mathematics',
+    'English',
+    'Computer',
+    'Biology',
+  ];
+  for (final level in levels) {
+    for (final subject in subjects) {
+      await Directory(
+        [
+          root.path,
+          'Test Session',
+          level,
+          subject,
+        ].join(Platform.pathSeparator),
+      ).create(recursive: true);
+    }
+  }
+}
+
+/// Saves only when this exact local paper does not already exist. It is used
+/// by Save All so repeat clicks download just newly submitted requests.
+Future<bool> savePrintableIfMissing(
+  Uint8List bytes,
+  String name,
+  String mimeType, {
+  List<String> folders = const [],
+}) async {
+  if (!Platform.isWindows) {
+    return savePrintable(bytes, name, mimeType, folders: folders);
+  }
+  final file = await _windowsPrintableFile(name, folders);
+  if (await file.exists()) return false;
+  await file.writeAsBytes(bytes, flush: true);
+  return true;
+}
+
 Future<File> _saveWindowsPrintable(
   Uint8List bytes,
   String name,
   List<String> folders,
 ) async {
+  final file = await _windowsPrintableFile(name, folders);
+  await file.writeAsBytes(bytes, flush: true);
+  return file;
+}
+
+Future<File> _windowsPrintableFile(String name, List<String> folders) async {
+  if (folders.isNotEmpty && folders.first == 'Test Session') {
+    await ensureTestSessionDirectories();
+  }
   final appDirectory = File(Platform.resolvedExecutable).parent;
   final safeFolders = folders
       .map(_safePathPart)
       .where((part) => part.isNotEmpty)
       .toList();
   final directory = Directory(
-    [
-      appDirectory.path,
-      'Academy Portal Data',
-      ...safeFolders,
-    ].join(Platform.pathSeparator),
+    [appDirectory.path, ...safeFolders].join(Platform.pathSeparator),
   );
   await directory.create(recursive: true);
-  final file = File(
+  return File(
     '${directory.path}${Platform.pathSeparator}${_safeFileName(name)}',
   );
-  await file.writeAsBytes(bytes, flush: true);
-  return file;
 }
 
 String _safePathPart(String value) => value
