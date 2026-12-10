@@ -1064,9 +1064,7 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
   void _applySuggestedCopies() {
     final raw = widget.choices[_choice]['suggested_copies'];
     final copies = raw is num ? raw.toInt() : int.tryParse('$raw');
-    if (copies != null && copies > 0) {
-      _copies.text = copies.toString();
-    }
+    _copies.text = copies != null && copies > 0 ? copies.toString() : '';
   }
 
   Future<void> _handlePickedFile(PlatformFile? file) async {
@@ -1234,7 +1232,8 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(
                     labelText: 'Number of copies',
-                    helperText: 'Auto-filled from the total class strength.',
+                    helperText:
+                        'Auto-filled from students taking this subject.',
                   ),
                   validator: (value) {
                     final count = int.tryParse(value?.trim() ?? '');

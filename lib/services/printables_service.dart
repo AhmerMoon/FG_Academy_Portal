@@ -24,24 +24,17 @@ class PrintablesService {
   Future<List<Map<String, dynamic>>> fetchChoices() async {
     final results = await Future.wait<dynamic>([
       _client.rpc('printable_submission_choices'),
-      _client.rpc('printable_class_strengths'),
+      _client.from('batches').select('id,class_level'),
+      _client
+          .from('students')
+          .select('batch_id,stream')
+          .eq('is_archived', false),
     ]);
-    final strengths = <int, int>{
-      for (final row in results[1] as List)
-        (row['class_level'] as num).toInt(): (row['suggested_copies'] as num)
-            .toInt(),
-    };
-    return (results[0] as List).map((row) {
-      final choice = Map<String, dynamic>.from(row as Map);
-      final level = int.tryParse(
-        RegExp(
-              r'\d+',
-            ).firstMatch(choice['batch_name']?.toString() ?? '')?.group(0) ??
-            '',
-      );
-      choice['suggested_copies'] = level == null ? null : strengths[level];
-      return choice;
-    }).toList();
+    return applyPrintableSubjectCopyCounts(
+      choices: results[0] as List,
+      batches: results[1] as List,
+      students: results[2] as List,
+    );
   }
 
   Future<void> submit({
@@ -205,4 +198,36 @@ class PrintablesService {
       params: {'p_request_id': request.id, 'p_printed': printed},
     );
   }
+}
+
+List<Map<String, dynamic>> applyPrintableSubjectCopyCounts({
+  required List choices,
+  required List batches,
+  required List students,
+}) {
+  final classByBatch = <String, int>{
+    for (final batch in batches)
+      if (batch['class_level'] is num)
+        batch['id'].toString(): (batch['class_level'] as num).toInt(),
+  };
+  final counts = <int, Map<String, int>>{};
+  for (final student in students) {
+    final classLevel = classByBatch[student['batch_id']?.toString()];
+    if (classLevel == null) continue;
+    final subjects = ((student['stream'] as List?) ?? const [])
+        .map((code) => code.toString())
+        .toSet();
+    final classCounts = counts.putIfAbsent(classLevel, () => <String, int>{});
+    for (final subject in subjects) {
+      classCounts[subject] = (classCounts[subject] ?? 0) + 1;
+    }
+  }
+  return choices.map<Map<String, dynamic>>((row) {
+    final choice = Map<String, dynamic>.from(row as Map);
+    final classLevel = classByBatch[choice['batch_id']?.toString()];
+    final subject = choice['subject_code']?.toString();
+    final copies = counts[classLevel]?[subject];
+    choice['suggested_copies'] = copies != null && copies > 0 ? copies : null;
+    return choice;
+  }).toList();
 }
