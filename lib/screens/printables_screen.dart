@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -14,6 +15,7 @@ import '../services/printables_service.dart';
 import '../utils/dashboard_section_header.dart';
 import '../utils/error_state_view.dart';
 import '../utils/printable_file_actions.dart';
+import '../widgets/printable_file_picker_button.dart';
 
 String _printableError(Object error) {
   if (error is PostgrestException) {
@@ -1067,11 +1069,9 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
     }
   }
 
-  Future<void> _pick() async {
-    setState(() => _picking = true);
+  Future<void> _handlePickedFile(PlatformFile? file) async {
+    if (file == null || !mounted) return;
     try {
-      final file = await pickPrintableFile();
-      if (file == null || !mounted) return;
       final size = await file.length();
       if (size == null) {
         throw StateError(
@@ -1091,8 +1091,6 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
       });
     } catch (error) {
       if (mounted) setState(() => _error = _printableError(error));
-    } finally {
-      if (mounted) setState(() => _picking = false);
     }
   }
 
@@ -1246,16 +1244,22 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
                   },
                 ),
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: _submitting || _picking ? null : _pick,
-                  icon: const Icon(Icons.attach_file_rounded),
-                  label: Text(
-                    _picking
-                        ? 'Reading file…'
-                        : _fileName == null
-                        ? 'Attach PDF / Word (max 20 MB)'
-                        : 'Replace file',
-                  ),
+                PrintableFilePickerButton(
+                  enabled: !_submitting && !_picking,
+                  label: _picking
+                      ? 'Reading file…'
+                      : _fileName == null
+                      ? 'Attach PDF / Word (max 20 MB)'
+                      : 'Replace file',
+                  onPicked: _handlePickedFile,
+                  onError: (error) {
+                    if (mounted) {
+                      setState(() => _error = _printableError(error));
+                    }
+                  },
+                  onBusyChanged: (busy) {
+                    if (mounted) setState(() => _picking = busy);
+                  },
                 ),
                 if (_fileName != null)
                   Text(

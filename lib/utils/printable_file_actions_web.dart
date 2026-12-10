@@ -6,89 +6,63 @@ import 'package:file_picker/file_picker.dart';
 import 'package:file_picker_web/file_picker_web.dart';
 import 'package:web/web.dart' as web;
 
-Future<PlatformFile?> pickPrintableFile() {
-  final result = Completer<PlatformFile?>();
-  final input = web.HTMLInputElement()
-    ..type = 'file'
-    ..accept =
-        '.pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document';
-  input.dataset['printablePicker'] = 'true';
-  // iOS Safari can refuse a synthetic click on a display:none file input.
-  input.style
-    ..position = 'fixed'
-    ..left = '-1000px'
-    ..top = '0'
-    ..width = '1px'
-    ..height = '1px'
-    ..opacity = '0';
-
-  void finish(PlatformFile? file, [Object? error]) {
-    input.remove();
-    if (result.isCompleted) return;
-    if (error == null) {
-      result.complete(file);
-    } else {
-      result.completeError(error);
-    }
+Future<PlatformFile> readPrintableWebFile(web.File file) {
+  if (file.size > 20 * 1024 * 1024) {
+    return Future.error(ArgumentError('File must be 20 MB or smaller.'));
   }
-
-  input.addEventListener(
-    'change',
+  final result = Completer<PlatformFile>();
+  final reader = web.FileReader();
+  reader.addEventListener(
+    'load',
     ((web.Event _) {
-      final file = input.files?.item(0);
-      if (file == null) {
-        finish(null);
-        return;
-      }
-      if (file.size > 20 * 1024 * 1024) {
-        finish(null, ArgumentError('File must be 20 MB or smaller.'));
-        return;
-      }
-      final reader = web.FileReader();
-      reader.addEventListener(
-        'loadend',
-        ((web.Event _) {
-          final buffer = (reader.result as JSArrayBuffer?)?.toDart;
-          if (buffer == null) {
-            finish(
-              null,
-              StateError(
-                'Could not read the selected file. Choose a local copy.',
-              ),
-            );
-            return;
-          }
-          final bytes = buffer.asUint8List();
-          finish(
-            WebPlatformFile(
-              name: file.name,
-              uri: Uri.parse('about:blank'),
-              bytesLength: bytes.length,
-              bytes: bytes,
-            ),
-          );
-        }).toJS,
-      );
-      reader.addEventListener(
-        'error',
-        ((web.Event _) {
-          finish(
-            null,
+      final buffer = (reader.result as JSArrayBuffer?)?.toDart;
+      if (buffer == null) {
+        if (!result.isCompleted) {
+          result.completeError(
             StateError(
               'Could not read the selected file. Choose a local copy.',
             ),
           );
-        }).toJS,
-      );
-      reader.readAsArrayBuffer(file);
+        }
+        return;
+      }
+      final bytes = buffer.asUint8List();
+      if (!result.isCompleted) {
+        result.complete(
+          WebPlatformFile(
+            name: file.name,
+            uri: Uri.parse('about:blank'),
+            bytesLength: bytes.length,
+            bytes: bytes,
+          ),
+        );
+      }
     }).toJS,
   );
-  input.addEventListener('cancel', ((web.Event _) => finish(null)).toJS);
-  web.document.body!.append(input);
+  reader.addEventListener(
+    'error',
+    ((web.Event _) {
+      if (!result.isCompleted) {
+        result.completeError(
+          StateError('Could not read the selected file. Choose a local copy.'),
+        );
+      }
+    }).toJS,
+  );
+  reader.addEventListener(
+    'abort',
+    ((web.Event _) {
+      if (!result.isCompleted) {
+        result.completeError(
+          StateError('File reading stopped. Please choose the file again.'),
+        );
+      }
+    }).toJS,
+  );
   try {
-    input.click();
+    reader.readAsArrayBuffer(file);
   } catch (error) {
-    finish(null, error);
+    result.completeError(error);
   }
   return result.future;
 }
