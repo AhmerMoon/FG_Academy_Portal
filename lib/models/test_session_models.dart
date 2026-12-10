@@ -74,6 +74,7 @@ class TestSessionReportData {
   final String batchName;
   final int classLevel;
   final int testNo;
+  final DateTime? testDate;
   final String title;
   final bool incomplete;
   final int completedSubjects;
@@ -85,6 +86,7 @@ class TestSessionReportData {
     required this.batchName,
     required this.classLevel,
     required this.testNo,
+    this.testDate,
     required this.title,
     required this.incomplete,
     required this.completedSubjects,

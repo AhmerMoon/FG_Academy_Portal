@@ -179,6 +179,7 @@ class TestSessionService {
       batchName: batch['name']?.toString() ?? 'Batch',
       classLevel: (batch['class_level'] as num?)?.toInt() ?? 0,
       testNo: test.testNo,
+      testDate: test.testDate,
       title: '${studentSubjectLabel(test.subjectCode)} Subject Report',
       incomplete: !test.finalized,
       completedSubjects: test.finalized ? 1 : 0,

@@ -550,7 +550,7 @@ class _TestSessionScreenState extends State<TestSessionScreen> {
     'Test_${test.testNo}_${test.subjectCode}_${batch['name']}.png',
   );
 
-  Future<void> _adminWeeklyReport(Map<String, dynamic> batch, int week) =>
+  Future<void> _weeklyReport(Map<String, dynamic> batch, int week) =>
       _generateReport(
         () => _service.combinedReport(batch: batch, testNo: week),
         'Test_${week}_Combined_${batch['name']}.png',
@@ -905,7 +905,7 @@ class _TestSessionScreenState extends State<TestSessionScreen> {
                 OutlinedButton.icon(
                   onPressed: _reporting
                       ? null
-                      : () => _adminWeeklyReport(batch, week),
+                      : () => _weeklyReport(batch, week),
                   icon: const Icon(Icons.table_chart_outlined, size: 18),
                   label: const Text('Weekly PNG'),
                 ),
@@ -1118,6 +1118,14 @@ class _TestSessionScreenState extends State<TestSessionScreen> {
                   icon: const Icon(Icons.image_outlined),
                   label: const Text('Subject PNG'),
                 ),
+                if (_batch != null)
+                  OutlinedButton.icon(
+                    onPressed: _reporting
+                        ? null
+                        : () => _weeklyReport(_batch!, test.testNo),
+                    icon: const Icon(Icons.table_chart_outlined),
+                    label: const Text('Weekly PNG'),
+                  ),
                 if (test.finalized)
                   OutlinedButton.icon(
                     onPressed: _reopen,

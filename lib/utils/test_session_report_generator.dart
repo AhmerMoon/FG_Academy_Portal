@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 
 import '../models/test_session_models.dart';
 
@@ -9,6 +10,12 @@ class TestSessionReportGenerator {
   TestSessionReportGenerator._();
 
   static Future<Uint8List> generate(TestSessionReportData data) async {
+    final rows = [...data.rows]
+      ..sort(
+        (first, second) => first.name.trim().toLowerCase().compareTo(
+          second.name.trim().toLowerCase(),
+        ),
+      );
     final combined = data.columns.length > 1;
     final width = combined ? 1680.0 : 1120.0;
     const margin = 28.0;
@@ -20,7 +27,7 @@ class TestSessionReportGenerator {
         margin * 2 +
         titleHeight +
         headerHeight +
-        data.rows.length * rowHeight +
+        rows.length * rowHeight +
         footerHeight;
     final recorder = ui.PictureRecorder();
     final canvas = Canvas(recorder, Rect.fromLTWH(0, 0, width, height));
@@ -58,6 +65,7 @@ class TestSessionReportGenerator {
     );
     _text(
       canvas,
+      '${data.testDate == null ? '' : 'Date: ${DateFormat('dd MMM yyyy').format(data.testDate!)}  ·  '}'
       '${data.completedSubjects}/${data.requiredSubjects} required subjects finalized',
       Rect.fromLTWH(margin + 20, y + 99, contentWidth - 40, 28),
       size: 14,
@@ -111,8 +119,8 @@ class TestSessionReportGenerator {
     }
     y += headerHeight;
 
-    for (var rowIndex = 0; rowIndex < data.rows.length; rowIndex++) {
-      final row = data.rows[rowIndex];
+    for (var rowIndex = 0; rowIndex < rows.length; rowIndex++) {
+      final row = rows[rowIndex];
       if (rowIndex.isOdd) {
         canvas.drawRect(
           Rect.fromLTWH(margin, y, contentWidth, rowHeight),
@@ -145,15 +153,17 @@ class TestSessionReportGenerator {
         columnIndex++
       ) {
         final column = data.columns[columnIndex];
+        final result = row.cells[column.key] ?? '—';
         _cell(
           canvas,
-          row.cells[column.key] ?? '—',
+          result,
           margin + serialWidth + nameWidth + columnIndex * resultWidth,
           y,
           resultWidth,
           rowHeight,
           border,
           fontSize: combined ? 14 : 17,
+          background: _resultColor(result),
         );
       }
       y += rowHeight;
@@ -205,8 +215,12 @@ class TestSessionReportGenerator {
     bool bold = false,
     bool left = false,
     double fontSize = 15,
+    Color? background,
   }) {
     final rect = Rect.fromLTWH(x, y, width, height);
+    if (background != null) {
+      canvas.drawRect(rect, Paint()..color = background);
+    }
     canvas.drawRect(rect, border);
     _text(
       canvas,
@@ -253,4 +267,20 @@ class TestSessionReportGenerator {
   static String _number(double value) => value == value.roundToDouble()
       ? value.toStringAsFixed(0)
       : value.toStringAsFixed(1);
+
+  static Color? _resultColor(String result) {
+    final value = result.trim().replaceFirst(RegExp(r'^[CB]:\s*'), '');
+    if (value == 'A') return const Color(0xFFE7E6E6);
+    final match = RegExp(
+      r'^(\d+(?:\.\d+)?)/(\d+(?:\.\d+)?)$',
+    ).firstMatch(value);
+    if (match == null) return null;
+    final marks = double.parse(match.group(1)!);
+    final maximum = double.parse(match.group(2)!);
+    if (maximum <= 0) return null;
+    final percentage = marks / maximum;
+    if (percentage >= 0.70) return const Color(0xFFD9EAD3);
+    if (percentage >= 0.50) return const Color(0xFFFFF2CC);
+    return const Color(0xFFF4CCCC);
+  }
 }
