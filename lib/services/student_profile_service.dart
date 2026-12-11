@@ -1,5 +1,7 @@
 import 'package:supabase_flutter/supabase_flutter.dart';
 
+import '../utils/student_name_format.dart';
+
 DateTime studentProfileToday() {
   final now = DateTime.now().toUtc().add(const Duration(hours: 5));
   return DateTime(now.year, now.month, now.day);
@@ -215,7 +217,7 @@ class StudentProfileService {
       'admin_save_student_profile',
       params: {
         'p_student_id': studentId,
-        'p_name': name,
+        'p_name': formatStudentName(name),
         'p_batch_id': batchId,
         'p_status': status,
         'p_stream': subjects,

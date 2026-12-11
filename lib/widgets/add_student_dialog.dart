@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../app_theme.dart';
 import '../models/fee_models.dart';
 import '../utils/student_group_helper.dart';
+import '../utils/student_name_format.dart';
 
 class NewStudentRequest {
   final String name;
@@ -404,7 +405,7 @@ Future<NewStudentRequest?> showAcademyAddStudentDialog({
                   label: const Text('Add Student'),
 
                   onPressed: () {
-                    final name = nameController.text.trim();
+                    final name = formatStudentName(nameController.text);
                     final rawContact = contactController.text.trim();
 
                     if (name.isEmpty) {
