@@ -314,6 +314,15 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                   : 'File saved in the Test Session folder.',
             );
           }
+        } else if (action == 'word' && request.isPdf) {
+          await openPrintablePdfInWord(
+            bytes,
+            request.fileName,
+            folders: _downloadFolders(request),
+          );
+          _message(
+            'PDF saved in Test Session and opened in Word. Review the converted document before printing.',
+          );
         } else if (request.isPdf) {
           if (!kIsWeb && defaultTargetPlatform == TargetPlatform.windows) {
             await savePrintable(
@@ -741,6 +750,8 @@ class _PrintablesScreenState extends State<PrintablesScreen>
     final deleting = request.status == 'deleting';
     final testNumber = printableTestNumber(request.fileName);
     final compact = widget.isAdmin;
+    final nativeWindows =
+        !kIsWeb && defaultTargetPlatform == TargetPlatform.windows;
     final printDue =
         widget.isAdmin && !request.isPrinted && _needsPrintingNow(request);
     return Card(
@@ -887,7 +898,11 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                       ? null
                       : () => _action(request, 'download'),
                   icon: const Icon(Icons.download_rounded),
-                  label: const Text('Download'),
+                  label: Text(
+                    request.isPdf && nativeWindows
+                        ? 'Download / Open PDF'
+                        : 'Download',
+                  ),
                   style: compact
                       ? TextButton.styleFrom(
                           visualDensity: VisualDensity.compact,
@@ -898,11 +913,20 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                 TextButton.icon(
                   onPressed: busy || deleting
                       ? null
-                      : () => _action(request, 'print'),
-                  icon: const Icon(Icons.print_outlined),
+                      : () => _action(
+                          request,
+                          request.isPdf && nativeWindows ? 'word' : 'print',
+                        ),
+                  icon: Icon(
+                    request.isPdf && nativeWindows
+                        ? Icons.description_outlined
+                        : Icons.print_outlined,
+                  ),
                   label: Text(
                     request.isPdf
-                        ? 'Preview / Print'
+                        ? nativeWindows
+                              ? 'Open in Word'
+                              : 'Preview / Print'
                         : kIsWeb
                         ? printableExtension(request.fileName) == 'docx'
                               ? 'Compact / Download'

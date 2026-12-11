@@ -261,6 +261,23 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
+  testWidgets('PDF papers offer PDF opening and Word conversion on Windows', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.windows;
+    try {
+      final service = FakePrintablesService()
+        ..rows = [request(fileName: 'Biology Test 1.pdf')];
+      await showScreen(tester, service, admin: true);
+      expect(find.text('Download / Open PDF'), findsOneWidget);
+      expect(find.text('Open in Word'), findsOneWidget);
+      expect(find.text('Preview / Print'), findsNothing);
+    } finally {
+      await tester.pumpWidget(const SizedBox.shrink());
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
+
   testWidgets(
     'admin can mark printed and pending without a teacher submission button',
     (tester) async {

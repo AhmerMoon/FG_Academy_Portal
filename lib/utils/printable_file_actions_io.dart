@@ -159,3 +159,46 @@ Future<String?> openPrintableWord(
   }
   return null;
 }
+
+Future<void> openPrintablePdfInWord(
+  Uint8List bytes,
+  String name, {
+  List<String> folders = const [],
+}) async {
+  if (!Platform.isWindows) {
+    throw StateError('Opening a PDF in Word requires the Windows app.');
+  }
+  final file = await _saveWindowsPrintable(bytes, name, folders);
+  final word = await _findWordExecutable();
+  if (word == null) {
+    throw StateError(
+      'PDF saved in Test Session, but Microsoft Word was not found on this PC.',
+    );
+  }
+  await Process.start(word, [file.path], mode: ProcessStartMode.detached);
+}
+
+Future<String?> _findWordExecutable() async {
+  const keys = [
+    r'HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\WINWORD.EXE',
+    r'HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\App Paths\WINWORD.EXE',
+    r'HKLM\SOFTWARE\WOW6432Node\Microsoft\Windows\CurrentVersion\App Paths\WINWORD.EXE',
+  ];
+  for (final key in keys) {
+    final result = await Process.run('reg.exe', ['query', key, '/ve']);
+    if (result.exitCode != 0) continue;
+    final match = RegExp(
+      r'REG_SZ\s+([^\r\n]+)',
+    ).firstMatch(result.stdout.toString());
+    final path = match?.group(1)?.trim();
+    if (path != null && await File(path).exists()) return path;
+  }
+  final onPath = await Process.run('where.exe', ['WINWORD.EXE']);
+  if (onPath.exitCode == 0) {
+    for (final line in onPath.stdout.toString().split(RegExp(r'[\r\n]+'))) {
+      final path = line.trim();
+      if (path.isNotEmpty && await File(path).exists()) return path;
+    }
+  }
+  return null;
+}

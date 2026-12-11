@@ -107,3 +107,9 @@ Future<String?> openPrintableWord(
   await savePrintable(bytes, name, mimeType);
   return null;
 }
+
+Future<void> openPrintablePdfInWord(
+  Uint8List bytes,
+  String name, {
+  List<String> folders = const [],
+}) => throw StateError('Direct opening in Word requires the Windows app.');
