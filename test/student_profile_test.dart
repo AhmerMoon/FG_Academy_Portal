@@ -354,6 +354,15 @@ void main() {
     await tester.tap(find.text('Attendance'));
     await tester.pumpAndSettle();
     expect(find.text('1 P'), findsOneWidget);
+    final previousMonth = DateTime(
+      studentProfileToday().year,
+      studentProfileToday().month - 1,
+    );
+    expect(find.textContaining('Previous month ·'), findsOneWidget);
+    expect(find.textContaining('${previousMonth.year}'), findsWidgets);
+    await tester.ensureVisible(find.text('1 A'));
+    await tester.pumpAndSettle();
+    expect(find.text('1 A'), findsOneWidget);
     expect(tester.takeException(), isNull);
     await tester.ensureVisible(find.text('Subject results'));
     await tester.tap(find.text('Subject results'));

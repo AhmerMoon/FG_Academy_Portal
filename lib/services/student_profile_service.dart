@@ -100,9 +100,9 @@ class StudentProfileService {
               .eq('user_id', userId)
               .maybeSingle();
     final today = studentProfileToday();
-    final monthStart = DateTime(
+    final previousMonthStart = DateTime(
       today.year,
-      today.month,
+      today.month - 1,
     ).toIso8601String().split('T').first;
     final nextMonth = DateTime(
       today.year,
@@ -116,7 +116,7 @@ class StudentProfileService {
             .from('attendance')
             .select('id,date,status,batch_id')
             .eq('student_id', studentId)
-            .gte('date', monthStart)
+            .gte('date', previousMonthStart)
             .lt('date', nextMonth)
             .order('date')
             .order('id')

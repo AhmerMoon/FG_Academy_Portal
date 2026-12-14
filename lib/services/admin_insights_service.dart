@@ -152,8 +152,8 @@ class AdminInsightsService {
     );
   }
 
-  Future<int> clearPreviousAttendance() async {
-    final result = await _client.rpc('admin_cleanup_previous_attendance');
+  Future<int> clearOlderAttendance() async {
+    final result = await _client.rpc('admin_cleanup_older_attendance');
     return (result as num?)?.toInt() ?? 0;
   }
 

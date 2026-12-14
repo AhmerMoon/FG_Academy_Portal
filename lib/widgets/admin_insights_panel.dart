@@ -125,8 +125,8 @@ class _AdminInsightsPanelState extends State<AdminInsightsPanel> {
             dialogContext,
             _CleanupAction.attendance,
             Icons.fact_check_outlined,
-            'Previous attendance',
-            'Deletes attendance before the current month only.',
+            'Older attendance',
+            'Keeps this month and last month; deletes older records.',
           ),
           _cleanupOption(
             dialogContext,
@@ -147,8 +147,7 @@ class _AdminInsightsPanelState extends State<AdminInsightsPanel> {
     );
     if (action == null || !mounted) return;
     final description = switch (action) {
-      _CleanupAction.attendance =>
-        'attendance records before the current month',
+      _CleanupAction.attendance => 'attendance records older than last month',
       _CleanupAction.activity => 'activity logs older than 30 days',
       _CleanupAction.printables => 'expired printable requests and files',
     };
@@ -158,7 +157,7 @@ class _AdminInsightsPanelState extends State<AdminInsightsPanel> {
         title: const Text('Confirm cleanup'),
         content: Text(
           'This will permanently remove $description. Current students, '
-          'current-month attendance and result records remain safe.',
+          'current and previous-month attendance, and result records remain safe.',
         ),
         actions: [
           TextButton(
@@ -178,7 +177,7 @@ class _AdminInsightsPanelState extends State<AdminInsightsPanel> {
     setState(() => _cleaning = true);
     try {
       final count = switch (action) {
-        _CleanupAction.attendance => await _service.clearPreviousAttendance(),
+        _CleanupAction.attendance => await _service.clearOlderAttendance(),
         _CleanupAction.activity => await _service.clearOldActivity(),
         _CleanupAction.printables => await _service.clearExpiredPrintables(),
       };

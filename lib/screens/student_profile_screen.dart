@@ -703,6 +703,17 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
   Widget _attendance() {
     final today = studentProfileToday();
     final month = DateTime(today.year, today.month);
+    final previousMonth = DateTime(today.year, today.month - 1);
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        _attendanceMonth(month, 'Current month'),
+        _attendanceMonth(previousMonth, 'Previous month'),
+      ],
+    );
+  }
+
+  Widget _attendanceMonth(DateTime month, String label) {
     final rows = _data!.attendanceFor(month);
     final byDay = {
       for (final row in rows)
@@ -710,84 +721,67 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
     };
     final offset = month.weekday - 1;
     final days = DateTime(month.year, month.month + 1, 0).day;
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _section('Current month · ${DateFormat('MMMM yyyy').format(month)}', [
-          _attendanceSummary(month),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              for (final day in [
-                'Mon',
-                'Tue',
-                'Wed',
-                'Thu',
-                'Fri',
-                'Sat',
-                'Sun',
-              ])
-                Expanded(
-                  child: Center(
-                    child: Text(day, style: TextStyle(fontSize: 12)),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          GridView.builder(
-            shrinkWrap: true,
-            physics: const NeverScrollableScrollPhysics(),
-            gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-              crossAxisCount: 7,
-              crossAxisSpacing: 5,
-              mainAxisSpacing: 5,
-              mainAxisExtent: 48,
+    return _section('$label · ${DateFormat('MMMM yyyy').format(month)}', [
+      _attendanceSummary(month),
+      const SizedBox(height: 12),
+      Row(
+        children: [
+          for (final day in ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'])
+            Expanded(
+              child: Center(child: Text(day, style: TextStyle(fontSize: 12))),
             ),
-            itemCount: offset + days,
-            itemBuilder: (context, index) {
-              if (index < offset) return const SizedBox.shrink();
-              final day = index - offset + 1;
-              final status = byDay[day];
-              final color = status == 'present'
-                  ? AppTheme.success
-                  : status == 'absent'
-                  ? AppTheme.danger
-                  : AppTheme.textSecondary;
-              return Tooltip(
-                message: status ?? 'Not marked',
-                child: Container(
-                  alignment: Alignment.center,
-                  decoration: BoxDecoration(
-                    color: color.withValues(
-                      alpha: status == null ? 0.04 : 0.12,
-                    ),
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    '$day${status == 'present'
-                        ? ' P'
-                        : status == 'absent'
-                        ? ' A'
-                        : ''}',
-                    style: TextStyle(
-                      color: color,
-                      fontWeight: FontWeight.bold,
-                      fontSize: 12,
-                    ),
-                  ),
+        ],
+      ),
+      const SizedBox(height: 8),
+      GridView.builder(
+        shrinkWrap: true,
+        physics: const NeverScrollableScrollPhysics(),
+        gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+          crossAxisCount: 7,
+          crossAxisSpacing: 5,
+          mainAxisSpacing: 5,
+          mainAxisExtent: 48,
+        ),
+        itemCount: offset + days,
+        itemBuilder: (context, index) {
+          if (index < offset) return const SizedBox.shrink();
+          final day = index - offset + 1;
+          final status = byDay[day];
+          final color = status == 'present'
+              ? AppTheme.success
+              : status == 'absent'
+              ? AppTheme.danger
+              : AppTheme.textSecondary;
+          return Tooltip(
+            message: status ?? 'Not marked',
+            child: Container(
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: color.withValues(alpha: status == null ? 0.04 : 0.12),
+                borderRadius: BorderRadius.circular(8),
+              ),
+              child: Text(
+                '$day${status == 'present'
+                    ? ' P'
+                    : status == 'absent'
+                    ? ' A'
+                    : ''}',
+                style: TextStyle(
+                  color: color,
+                  fontWeight: FontWeight.bold,
+                  fontSize: 12,
                 ),
-              );
-            },
-          ),
-          const SizedBox(height: 12),
-          const Text(
-            'P = Present · A = Absent · Uncoloured dates = not marked',
-            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-          ),
-        ]),
-      ],
-    );
+              ),
+            ),
+          );
+        },
+      ),
+      const SizedBox(height: 12),
+      const Text(
+        'P = Present · A = Absent · Uncoloured dates = not marked',
+        style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+      ),
+    ]);
   }
 
   Widget _individualResults() {

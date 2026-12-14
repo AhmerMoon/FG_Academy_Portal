@@ -202,13 +202,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
     );
   }
 
-  Future<void> _clearPreviousMonthAttendance() async {
+  Future<void> _clearOlderAttendance() async {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Clear all previous attendance?'),
+        title: const Text('Clear older attendance?'),
         content: const Text(
-          'This will permanently remove every attendance record before the current month. Current-month attendance will remain safe. Please download and file the required monthly PDF first.',
+          'This will permanently remove attendance older than last month. Current and previous-month attendance will remain safe. Please download and file the required monthly PDFs first.',
         ),
         actions: [
           TextButton(
@@ -230,10 +230,10 @@ class _ProfileScreenState extends State<ProfileScreen> {
     setState(() => _managingData = true);
     try {
       final deleted = await Supabase.instance.client.rpc(
-        'admin_cleanup_previous_attendance',
+        'admin_cleanup_older_attendance',
       );
       if (!mounted) return;
-      _showMessage('Previous attendance cleared ($deleted records).');
+      _showMessage('Older attendance cleared ($deleted records).');
     } on PostgrestException catch (error) {
       if (!mounted) return;
       _showMessage(error.message, error: true);
@@ -597,13 +597,13 @@ class _ProfileScreenState extends State<ProfileScreen> {
                             const SizedBox(height: 14),
                             _DataActionTile(
                               icon: Icons.delete_sweep_outlined,
-                              title: 'Clear All Previous Attendance',
+                              title: 'Clear Older Attendance',
                               subtitle:
-                                  'Remove all attendance before this month after archiving it.',
+                                  'Keep this month and last month; remove older attendance.',
                               buttonLabel: 'Clear',
                               onPressed: _managingData
                                   ? null
-                                  : _clearPreviousMonthAttendance,
+                                  : _clearOlderAttendance,
                             ),
                             const SizedBox(height: 10),
                             _DataActionTile(
