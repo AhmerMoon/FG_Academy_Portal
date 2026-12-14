@@ -322,13 +322,10 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
         text: 'Attendance',
       ),
       Tab(
-        icon: Icon(Icons.analytics_outlined, size: 20),
-        text: 'Combined results',
+        icon: Icon(Icons.assignment_outlined, size: 20),
+        text: 'Test Session',
       ),
-      Tab(
-        icon: Icon(Icons.menu_book_outlined, size: 20),
-        text: 'Subject results',
-      ),
+      Tab(icon: Icon(Icons.menu_book_outlined, size: 20), text: 'Award List'),
     ],
   );
 
@@ -345,8 +342,12 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
               children: [
                 _overview(showHeader: !desktop),
                 _attendance(),
-                _results(),
-                _individualResults(),
+                _categoryResults(
+                  'Test Session',
+                  _data!.testSessionResults,
+                  groupByTestNumber: true,
+                ),
+                _categoryResults('Award List', _data!.results),
               ],
             );
       return Scaffold(
@@ -567,7 +568,7 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
           'Attendance · ${DateFormat('MMMM yyyy').format(DateTime(today.year, today.month))}',
           [_attendanceSummary(DateTime(today.year, today.month))],
         ),
-        _section('All available test results', [
+        _section('Award List results', [
           _detail('Graded tests', totals.graded),
           _detail('Absent', totals.absent),
           _detail('Not entered', totals.pending),
@@ -609,14 +610,14 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
           const SizedBox(width: 8),
           Expanded(
             child: _metricCard(
-              'Test results',
+              'Award List',
               totals.percentage == null
                   ? '—'
                   : '${totals.percentage!.toStringAsFixed(0)}%',
               '${totals.graded} tests',
               Icons.insights_outlined,
               AppTheme.success,
-              () => _tabs.animateTo(2),
+              () => _tabs.animateTo(3),
             ),
           ),
         ],
@@ -784,155 +785,84 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
     ]);
   }
 
-  Widget _individualResults() {
-    final subjects = _data!.subjects;
+  Widget _categoryResults(
+    String category,
+    List<StudentTestResult> rows, {
+    bool groupByTestNumber = false,
+  }) {
+    final groups = <String, List<StudentTestResult>>{};
+    for (final result in rows) {
+      final key = groupByTestNumber
+          ? result.test['test_no'].toString()
+          : result.subject;
+      groups.putIfAbsent(key, () => []).add(result);
+    }
+    final keys = groups.keys.toList()
+      ..sort(
+        (a, b) => groupByTestNumber
+            ? (int.tryParse(b) ?? 0).compareTo(int.tryParse(a) ?? 0)
+            : AuthService.subjectLabel(
+                a,
+              ).compareTo(AuthService.subjectLabel(b)),
+      );
+    final overall = StudentResultTotals(rows);
     return ListView(
+      key: ValueKey('student-profile-$category-results'),
       padding: const EdgeInsets.all(16),
       children: [
-        if (subjects.isEmpty)
-          _section('Subject results', [
-            const Text('No subject test records available.'),
+        if (rows.isEmpty)
+          _section('$category tests', [
+            Text('No $category results available.'),
           ]),
-        for (final subject in subjects)
+        for (final key in keys)
           Builder(
             builder: (_) {
-              final rows = _data!.results
-                  .where((result) => result.subject == subject)
-                  .toList();
-              final totals = StudentResultTotals(rows);
-              return _section('${AuthService.subjectLabel(subject)} results', [
-                _detail(
-                  'Marks',
-                  totals.maximum > 0
-                      ? '${_number(totals.obtained)} / ${_number(totals.maximum)}'
-                      : '—',
-                ),
-                _detail(
-                  'Percentage',
-                  totals.percentage == null
-                      ? '—'
-                      : '${totals.percentage!.toStringAsFixed(1)}%',
-                ),
-                _detail(
-                  'Tests',
-                  '${totals.graded} graded · ${totals.absent} absent · ${totals.pending} not entered',
-                ),
-                const Divider(height: 24),
-                if (rows.isEmpty) const Text('No test records available.'),
-                for (final result in rows) _testRecordCard(result),
-              ]);
+              final group = groups[key]!;
+              final totals = StudentResultTotals(group);
+              return _section(
+                groupByTestNumber
+                    ? 'Test $key'
+                    : '${AuthService.subjectLabel(key)} results',
+                [
+                  for (final result in group) _testRecordCard(result),
+                  const Divider(height: 24),
+                  _detail(
+                    'Marks',
+                    totals.maximum > 0
+                        ? '${_number(totals.obtained)} / ${_number(totals.maximum)}'
+                        : '?',
+                  ),
+                  _detail(
+                    'Percentage',
+                    totals.percentage == null
+                        ? '?'
+                        : '${totals.percentage!.toStringAsFixed(1)}%',
+                  ),
+                ],
+              );
             },
           ),
-      ],
-    );
-  }
-
-  Widget _results({String? subject, bool individual = false}) {
-    final rows = _data!.results
-        .where((r) => !individual || r.subject == subject)
-        .toList();
-    final totals = StudentResultTotals(rows);
-    return ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        _section(
-          individual
-              ? '${subject == null ? 'Subject' : AuthService.subjectLabel(subject)} results'
-              : 'Combined results · all subjects',
-          [
-            _detail(
-              'Marks',
-              totals.maximum > 0
-                  ? '${_number(totals.obtained)} / ${_number(totals.maximum)}'
-                  : '—',
-            ),
-            _detail(
-              'Percentage',
-              totals.percentage == null
-                  ? '—'
-                  : '${totals.percentage!.toStringAsFixed(1)}%',
-            ),
-            _detail(
-              'Tests',
-              '${totals.graded} graded · ${totals.absent} absent · ${totals.pending} not entered',
-            ),
-            const Text(
-              'Absent and unmarked tests are excluded. A saved numeric 0/X is included in the percentage.',
-              style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
-            ),
-          ],
-        ),
-        if (!individual)
-          _section('Subject summary', [
-            for (final code in _data!.subjects)
-              Builder(
-                builder: (_) {
-                  final summary = StudentResultTotals(
-                    rows.where((r) => r.subject == code).toList(),
-                  );
-                  return _detail(
-                    AuthService.subjectLabel(code),
-                    summary.maximum <= 0
-                        ? '—'
-                        : '${_number(summary.obtained)} / ${_number(summary.maximum)}'
-                              ' · ${summary.percentage!.toStringAsFixed(1)}%',
-                  );
-                },
-              ),
-          ]),
-        _section('Individual test records', [
-          if (rows.isEmpty) const Text('No test records available.'),
-          if (rows.isNotEmpty)
-            LayoutBuilder(
-              builder: (context, constraints) {
-                if (constraints.maxWidth < 650) {
-                  return Column(children: rows.map(_testRecordCard).toList());
-                }
-                return SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: DataTable(
-                    columns: const [
-                      DataColumn(label: Text('Date')),
-                      DataColumn(label: Text('Subject')),
-                      DataColumn(label: Text('Test')),
-                      DataColumn(label: Text('Marks')),
-                      DataColumn(label: Text('Result')),
-                    ],
-                    rows: rows
-                        .map(
-                          (r) => DataRow(
-                            cells: [
-                              DataCell(Text(_date(r.test['test_date']))),
-                              DataCell(
-                                Text(AuthService.subjectLabel(r.subject)),
-                              ),
-                              DataCell(Text('T${r.test['test_no']}')),
-                              DataCell(
-                                Text(
-                                  r.absent
-                                      ? 'A'
-                                      : r.pending || r.maximum <= 0
-                                      ? '—'
-                                      : '${_number(r.obtained)} / ${_number(r.maximum)}',
-                                ),
-                              ),
-                              DataCell(
-                                Text(
-                                  r.absent
-                                      ? 'Absent'
-                                      : r.pending
-                                      ? 'Not entered'
-                                      : '${(r.maximum > 0 ? r.obtained * 100 / r.maximum : 0).toStringAsFixed(1)}%',
-                                ),
-                              ),
-                            ],
-                          ),
-                        )
-                        .toList(),
-                  ),
-                );
-              },
-            ),
+        _section('$category overall', [
+          _detail(
+            'Marks',
+            overall.maximum > 0
+                ? '${_number(overall.obtained)} / ${_number(overall.maximum)}'
+                : '?',
+          ),
+          _detail(
+            'Percentage',
+            overall.percentage == null
+                ? '?'
+                : '${overall.percentage!.toStringAsFixed(1)}%',
+          ),
+          _detail(
+            'Tests',
+            '${overall.graded} graded ? ${overall.absent} absent ? ${overall.pending} not entered',
+          ),
+          const Text(
+            'Absent and unmarked tests are excluded. A saved numeric 0/X is included in the percentage.',
+            style: TextStyle(fontSize: 12, color: AppTheme.textSecondary),
+          ),
         ]),
       ],
     );

@@ -41,6 +41,7 @@ class StudentProfileData {
   final Map<String, dynamic> batch;
   final List<Map<String, dynamic>> attendance;
   final List<StudentTestResult> results;
+  final List<StudentTestResult> testSessionResults;
   final bool canEditContact;
 
   const StudentProfileData({
@@ -48,6 +49,7 @@ class StudentProfileData {
     required this.batch,
     required this.attendance,
     required this.results,
+    this.testSessionResults = const [],
     required this.canEditContact,
   });
 
@@ -140,9 +142,27 @@ class StudentProfileService {
             .order('id')
             .range(start, end),
       ),
+      _pages(
+        (start, end) async => await _client
+            .from('test_session_marks')
+            .select(
+              'id,test_id,marks,is_absent,test_session_tests(id,batch_id,subject_code,test_no,test_date,max_marks,status)',
+            )
+            .eq('student_id', studentId)
+            .order('id')
+            .range(start, end),
+      ),
+      _pages(
+        (start, end) async => await _client
+            .from('test_session_tests')
+            .select(
+              'id,batch_id,subject_code,test_no,test_date,max_marks,status',
+            )
+            .eq('batch_id', batchId)
+            .order('id')
+            .range(start, end),
+      ),
     ]);
-    final marks = responses[2] as List<Map<String, dynamic>>;
-    final tests = <String, Map<String, dynamic>>{};
     final subjects = ((student['stream'] as List?) ?? [])
         .map((s) => s.toString())
         .toSet();
@@ -152,7 +172,38 @@ class StudentProfileService {
     final joined = created == null
         ? null
         : DateTime(created.year, created.month, created.day);
-    for (final test in responses[3] as List<Map<String, dynamic>>) {
+    return StudentProfileData(
+      student: student,
+      batch: (responses[0] as Map<String, dynamic>?) ?? {},
+      attendance: responses[1] as List<Map<String, dynamic>>,
+      results: _studentResults(
+        marks: responses[2] as List<Map<String, dynamic>>,
+        batchTests: responses[3] as List<Map<String, dynamic>>,
+        relation: 'award_tests',
+        subjects: subjects,
+        joined: joined,
+      ),
+      testSessionResults: _studentResults(
+        marks: responses[4] as List<Map<String, dynamic>>,
+        batchTests: responses[5] as List<Map<String, dynamic>>,
+        relation: 'test_session_tests',
+        subjects: subjects,
+        joined: joined,
+      ),
+      canEditContact:
+          profile?['role'] == 'admin' && profile?['is_active'] == true,
+    );
+  }
+
+  List<StudentTestResult> _studentResults({
+    required List<Map<String, dynamic>> marks,
+    required List<Map<String, dynamic>> batchTests,
+    required String relation,
+    required Set<String> subjects,
+    required DateTime? joined,
+  }) {
+    final tests = <String, Map<String, dynamic>>{};
+    for (final test in batchTests) {
       final date = DateTime.tryParse(test['test_date'].toString());
       if (subjects.contains(test['subject_code']) &&
           (joined == null || date == null || !date.isBefore(joined))) {
@@ -160,36 +211,27 @@ class StudentProfileService {
       }
     }
     final marksByTest = <String, Map<String, dynamic>>{};
-    for (final row in marks) {
-      final test = row['award_tests'];
-      // Preserve recorded results from any previous batch as well.
-      if (test is Map) {
-        tests[row['test_id'].toString()] = Map<String, dynamic>.from(test);
+    for (final mark in marks) {
+      if (mark[relation] is Map) {
+        tests[mark['test_id'].toString()] = Map<String, dynamic>.from(
+          mark[relation] as Map,
+        );
       }
-      marksByTest[row['test_id'].toString()] = row;
+      marksByTest[mark['test_id'].toString()] = mark;
     }
-    final results =
-        tests.entries.map((entry) {
-          final mark = marksByTest[entry.key];
-          return StudentTestResult(
-            test: entry.value,
-            marks: (mark?['marks'] as num?)?.toDouble(),
-            absent: mark?['is_absent'] == true,
-          );
-        }).toList()..sort((a, b) {
-          final date = b.test['test_date'].toString().compareTo(
-            a.test['test_date'].toString(),
-          );
-          return date != 0 ? date : a.subject.compareTo(b.subject);
-        });
-    return StudentProfileData(
-      student: student,
-      batch: (responses[0] as Map<String, dynamic>?) ?? {},
-      attendance: responses[1] as List<Map<String, dynamic>>,
-      results: results,
-      canEditContact:
-          profile?['role'] == 'admin' && profile?['is_active'] == true,
-    );
+    return tests.entries.map((entry) {
+      final mark = marksByTest[entry.key];
+      return StudentTestResult(
+        test: entry.value,
+        marks: (mark?['marks'] as num?)?.toDouble(),
+        absent: mark?['is_absent'] == true,
+      );
+    }).toList()..sort((a, b) {
+      final date = b.test['test_date'].toString().compareTo(
+        a.test['test_date'].toString(),
+      );
+      return date != 0 ? date : a.subject.compareTo(b.subject);
+    });
   }
 
   Future<void> saveContact(String studentId, String? contact) async {

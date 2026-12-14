@@ -22,7 +22,11 @@ StudentTestResult result(
   absent: absent,
 );
 
-StudentProfileData profile({bool contactColumn = false, bool admin = true}) {
+StudentProfileData profile({
+  bool contactColumn = false,
+  bool admin = true,
+  bool withTestSession = false,
+}) {
   final today = studentProfileToday();
   return StudentProfileData(
     student: {
@@ -53,6 +57,9 @@ StudentProfileData profile({bool contactColumn = false, bool admin = true}) {
       },
     ],
     results: [result('Phy', 25, marks: 20), result('Chem', 50, absent: true)],
+    testSessionResults: withTestSession
+        ? [result('Eng', 20, marks: 18), result('Math', 10, absent: true)]
+        : const [],
     canEditContact: admin,
   );
 }
@@ -364,12 +371,66 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('1 A'), findsOneWidget);
     expect(tester.takeException(), isNull);
-    await tester.ensureVisible(find.text('Subject results'));
-    await tester.tap(find.text('Subject results'));
+    await tester.ensureVisible(find.text('Award List'));
+    await tester.tap(find.text('Award List'));
     await tester.pumpAndSettle();
     expect(find.byType(DropdownButtonFormField<String>), findsNothing);
     expect(find.text('Chemistry results'), findsOneWidget);
     expect(find.text('Physics results'), findsOneWidget);
+    await tester.scrollUntilVisible(
+      find.text('Award List overall'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(
+              const ValueKey('student-profile-Award List-results'),
+            ),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Award List overall'), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Test Session and Award List show separate results and totals', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StudentProfileScreen(
+          studentId: 'student-uuid',
+          service: FakeStudentProfileService(profile(withTestSession: true)),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Test Session'));
+    await tester.pumpAndSettle();
+    expect(find.text('Test 1'), findsOneWidget);
+    expect(find.text('English · T1'), findsOneWidget);
+    expect(find.text('Physics · T1'), findsNothing);
+    expect(find.text('Test Session overall'), findsOneWidget);
+    expect(find.text('90.0%'), findsWidgets);
+
+    await tester.tap(find.text('Award List'));
+    await tester.pumpAndSettle();
+    expect(find.text('Physics results'), findsOneWidget);
+    expect(find.text('English · T1'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('Award List overall'),
+      200,
+      scrollable: find
+          .descendant(
+            of: find.byKey(
+              const ValueKey('student-profile-Award List-results'),
+            ),
+            matching: find.byType(Scrollable),
+          )
+          .first,
+    );
+    expect(find.text('Award List overall'), findsOneWidget);
+    expect(find.text('80.0%'), findsWidgets);
     expect(tester.takeException(), isNull);
   });
 
