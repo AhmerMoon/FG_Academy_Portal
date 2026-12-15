@@ -634,7 +634,7 @@ class _TestSessionScreenState extends State<TestSessionScreen> {
       for (final batch in _batches) batch['id'].toString(): batch,
     };
     final weeks = _adminTests.map((test) => test.testNo).toSet().toList()
-      ..sort((a, b) => b.compareTo(a));
+      ..sort();
     final query = _adminQuery.trim().toLowerCase();
     final visible = _adminTests.where((test) {
       if (_adminBatchId != null && test.batchId != _adminBatchId) return false;
@@ -646,16 +646,22 @@ class _TestSessionScreenState extends State<TestSessionScreen> {
           'test ${test.testNo}'.contains(query) ||
           'week ${test.testNo}'.contains(query);
     }).toList();
-    final groups = <String, List<TestSessionTest>>{};
+    final testsByBatch = <String, List<TestSessionTest>>{};
     for (final test in visible) {
-      groups.putIfAbsent('${test.batchId}:${test.testNo}', () => []).add(test);
+      testsByBatch.putIfAbsent(test.batchId, () => []).add(test);
     }
-    for (final test in _adminTests) {
-      final key = '${test.batchId}:${test.testNo}';
-      if (groups.containsKey(key) && !groups[key]!.contains(test)) {
-        groups[key]!.add(test);
-      }
+    for (final tests in testsByBatch.values) {
+      tests.sort((a, b) {
+        final subjectOrder = studentSubjectLabel(a.subjectCode)
+            .toLowerCase()
+            .compareTo(studentSubjectLabel(b.subjectCode).toLowerCase());
+        return subjectOrder != 0 ? subjectOrder : a.testNo.compareTo(b.testNo);
+      });
     }
+    final firstVisibleBatchId = _batches
+        .where((batch) => testsByBatch.containsKey(batch['id'].toString()))
+        .firstOrNull?['id']
+        ?.toString();
     return RefreshIndicator(
       onRefresh: _loadAdminTests,
       child: ListView(
@@ -770,7 +776,7 @@ class _TestSessionScreenState extends State<TestSessionScreen> {
             ),
           ),
           if (_loadingTest) const LinearProgressIndicator(),
-          if (groups.isEmpty && !_loadingTest)
+          if (testsByBatch.isEmpty && !_loadingTest)
             const Card(
               child: Padding(
                 padding: EdgeInsets.all(24),
@@ -780,21 +786,72 @@ class _TestSessionScreenState extends State<TestSessionScreen> {
                 ),
               ),
             ),
-          if (_adminWeeklyView)
-            for (final entry in groups.entries) ...[
-              const SizedBox(height: 7),
-              _adminWeekCard(
-                batchById[entry.value.first.batchId],
-                entry.value.first.testNo,
-                entry.value,
+          for (final batch in _batches)
+            if (testsByBatch.containsKey(batch['id'].toString()))
+              _adminBatchSection(
+                batch,
+                testsByBatch[batch['id'].toString()]!,
+                initiallyExpanded:
+                    _adminBatchId != null ||
+                    _adminWeek != null ||
+                    query.isNotEmpty ||
+                    batch['id'].toString() == firstVisibleBatchId,
               ),
-            ]
-          else
-            for (final test in visible) ...[
-              const SizedBox(height: 7),
-              _adminTestCard(batchById[test.batchId], test),
-            ],
         ],
+      ),
+    );
+  }
+
+  Widget _adminBatchSection(
+    Map<String, dynamic> batch,
+    List<TestSessionTest> tests, {
+    required bool initiallyExpanded,
+  }) {
+    final batchId = batch['id'].toString();
+    final weeks = tests.map((test) => test.testNo).toSet().toList()..sort();
+    return Card(
+      margin: const EdgeInsets.only(top: 10),
+      child: ExpansionTile(
+        key: ValueKey(
+          '$batchId:$_adminWeeklyView:$_adminBatchId:$_adminWeek:$_adminQuery',
+        ),
+        initiallyExpanded: initiallyExpanded,
+        title: Text(
+          batch['name']?.toString() ?? 'Class',
+          style: const TextStyle(
+            fontSize: 17,
+            fontWeight: FontWeight.w800,
+            color: AppTheme.fgNavyBlue,
+          ),
+        ),
+        subtitle: Text(
+          _adminWeeklyView
+              ? '${weeks.length} weekly reports'
+              : '${tests.length} individual tests',
+        ),
+        childrenPadding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+        children: _adminWeeklyView
+            ? [
+                for (final week in weeks)
+                  _adminWeekCard(
+                    batch,
+                    week,
+                    (_adminTests
+                        .where(
+                          (test) =>
+                              test.batchId == batchId && test.testNo == week,
+                        )
+                        .toList()
+                      ..sort(
+                        (a, b) => studentSubjectLabel(a.subjectCode)
+                            .toLowerCase()
+                            .compareTo(
+                              studentSubjectLabel(b.subjectCode).toLowerCase(),
+                            ),
+                      )),
+                  ),
+              ]
+            : [for (final test in tests) _adminTestCard(batch, test)],
       ),
     );
   }
@@ -833,7 +890,7 @@ class _TestSessionScreenState extends State<TestSessionScreen> {
               ),
               const SizedBox(height: 4),
               Text(
-                '${batch['name']} · ${DateFormat('dd MMM yyyy').format(test.testDate)}',
+                DateFormat('dd MMM yyyy').format(test.testDate),
                 style: const TextStyle(color: AppTheme.textSecondary),
               ),
               const SizedBox(height: 10),
@@ -887,7 +944,7 @@ class _TestSessionScreenState extends State<TestSessionScreen> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '${batch['name']} · Test $week',
+                      'Week $week',
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w800,
