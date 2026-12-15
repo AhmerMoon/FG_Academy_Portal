@@ -31,6 +31,7 @@ class PrintableFilePickerButton extends StatefulWidget {
 
 class _PrintableFilePickerButtonState extends State<PrintableFilePickerButton> {
   web.HTMLInputElement? _input;
+  bool _alternatePickerOpen = false;
 
   @override
   void didUpdateWidget(covariant PrintableFilePickerButton oldWidget) {
@@ -56,10 +57,33 @@ class _PrintableFilePickerButtonState extends State<PrintableFilePickerButton> {
       'change',
       ((web.Event _) {
         final file = input.files?.item(0);
-        input.value = ''; // Selecting the same document again must still work.
-        if (file != null) _readSelection(file);
+        if (file != null) {
+          _readSelection(file).whenComplete(() {
+            // Reset after reading; older Android providers can lose the file
+            // when the input is cleared or detached immediately on selection.
+            input.value = '';
+          });
+        }
       }).toJS,
     );
+  }
+
+  Future<void> _pickAlternate() async {
+    if (_alternatePickerOpen || !widget.enabled) return;
+    _alternatePickerOpen = true;
+    try {
+      // Keep this call inside the user's tap. Some mobile browsers reject a
+      // file chooser launched after an awaited operation.
+      final file = await FilePicker.pickFile(type: FileType.any);
+      if (file == null || !mounted) return;
+      widget.onBusyChanged(true);
+      await widget.onPicked(file);
+    } catch (error) {
+      if (mounted) widget.onError(error);
+    } finally {
+      _alternatePickerOpen = false;
+      if (mounted) widget.onBusyChanged(false);
+    }
   }
 
   Future<void> _readSelection(web.File file) async {
@@ -74,26 +98,28 @@ class _PrintableFilePickerButtonState extends State<PrintableFilePickerButton> {
   }
 
   @override
-  Widget build(BuildContext context) => Stack(
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
     children: [
-      OutlinedButton.icon(
-        onPressed: widget.enabled
-            ? () => widget.onError(
-                StateError(
-                  'File picker unavailable here. Open the portal in Chrome and try again.',
-                ),
-              )
-            : null,
-        icon: const Icon(Icons.attach_file_rounded),
-        label: Text(widget.label),
-      ),
-      if (widget.enabled)
-        Positioned.fill(
-          child: HtmlElementView.fromTagName(
-            tagName: 'input',
-            onElementCreated: _configureInput,
+      Stack(
+        children: [
+          OutlinedButton.icon(
+            onPressed: widget.enabled ? _pickAlternate : null,
+            icon: const Icon(Icons.attach_file_rounded),
+            label: Text(widget.label),
           ),
-        ),
+          Positioned.fill(
+            child: HtmlElementView.fromTagName(
+              tagName: 'input',
+              onElementCreated: _configureInput,
+            ),
+          ),
+        ],
+      ),
+      TextButton(
+        onPressed: widget.enabled ? _pickAlternate : null,
+        child: const Text('Files not opening? Try alternate picker'),
+      ),
     ],
   );
 }
