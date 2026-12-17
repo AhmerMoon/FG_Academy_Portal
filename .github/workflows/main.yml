@@ -189,7 +189,10 @@ jobs:
         run: flutter pub get
 
       - name: Build Windows Release
-        run: flutter build windows --release
+        shell: powershell
+        run: |
+          $buildNumber = 10000 + [int]$env:GITHUB_RUN_NUMBER
+          flutter build windows --release --build-number="$buildNumber" --dart-define="GITHUB_REPOSITORY=$env:GITHUB_REPOSITORY"
 
       # Include WhatsApp and Excel backend.
       - name: Add Local Automation Backend
@@ -197,10 +200,7 @@ jobs:
         run: |
           $release = "build\windows\x64\runner\Release"
           $backend = "$release\FGEI_Backend"
-          $feeData = "$release\Fee_Data"
-
           New-Item -ItemType Directory -Force -Path $backend
-          New-Item -ItemType Directory -Force -Path $feeData
 
           Copy-Item "FGEI_Backend\main.py" `
             "$backend\main.py" -Force
@@ -214,31 +214,17 @@ jobs:
           Copy-Item "FGEI_Backend\requirements.txt" `
             "$backend\requirements.txt" -Force
 
-          Copy-Item "FGEI_Backend\fee_excel_bridge.py" `
-            "$backend\fee_excel_bridge.py" -Force
-
-          Copy-Item "FGEI_Backend\Fee_Register_Generator" `
-            "$backend\Fee_Register_Generator" -Recurse -Force
-
-          @"
-          Academy Portal - Local Fee Data
-
-          Put monthly Excel workbooks in this folder.
-
-          Required naming:
-          Fee_2026-09.xlsx
-          Fee_2026-10.xlsx
-          Fee_2026-11.xlsx
-
-          Excel workbooks are intentionally NOT included
-          in the GitHub release.
-          "@ | Set-Content "$feeData\PUT_FEE_FILES_HERE.txt"
-
           Write-Host "Backend files:"
           Get-ChildItem $backend
 
-          Write-Host "Fee data folder:"
-          Get-ChildItem $feeData
+      - name: Build Windows Setup
+        shell: powershell
+        run: |
+          choco install innosetup --yes --no-progress
+          $buildNumber = 10000 + [int]$env:GITHUB_RUN_NUMBER
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DMyAppVersion=1.0.1.$buildNumber" "installer\academy_portal.iss"
+          if ($LASTEXITCODE -ne 0) { throw "Inno Setup failed." }
+          if (-not (Test-Path "Academy_Portal_Setup.exe")) { throw "Setup EXE missing." }
 
       - name: Create Windows ZIP
         shell: powershell
@@ -252,7 +238,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: Windows-ZIP
-          path: Academy_Portal_Windows.zip
+          path: |
+            Academy_Portal_Windows.zip
+            Academy_Portal_Setup.exe
           if-no-files-found: error
 
   # ==========================================================
@@ -281,7 +269,7 @@ jobs:
       - name: Create Latest Release
         uses: ncipollo/release-action@v1
         with:
-          artifacts: "release-assets/android/FG_Academy_Portal.apk,release-assets/windows/Academy_Portal_Windows.zip"
+          artifacts: "release-assets/android/FG_Academy_Portal.apk,release-assets/windows/Academy_Portal_Windows.zip,release-assets/windows/Academy_Portal_Setup.exe"
 
           artifactErrorsFailBuild: true
 
@@ -298,13 +286,12 @@ jobs:
             Downloads:
             - FG_Academy_Portal.apk
             - Academy_Portal_Windows.zip
+            - Academy_Portal_Setup.exe
 
             Windows package includes:
             - WhatsApp Attendance Automation
             - Individual Batch Reporting
-            - Excel Fees Backend
-            - Print-ready PDF Fee Register Generator
-            - Empty Fee_Data folder
+            - One-click Windows installer and in-app updates
 
             Local .env files and financial Excel workbooks
             are intentionally not included.

@@ -14,6 +14,7 @@ import '../utils/automation_launcher.dart';
 import '../utils/dashboard_section_header.dart';
 import '../utils/error_state_view.dart';
 import '../utils/list_sorting.dart';
+import '../utils/windows_update_prompt.dart';
 import '../widgets/academy_background.dart';
 import '../widgets/admin_insights_panel.dart';
 import '../widgets/student_profile_link.dart';
@@ -152,6 +153,13 @@ class _DashboardScreenState extends State<DashboardScreen>
   @override
   void initState() {
     super.initState();
+
+    if (WindowsUpdatePrompt.supported) {
+      WidgetsBinding.instance.addPostFrameCallback((_) async {
+        await Future.delayed(const Duration(seconds: 2));
+        if (mounted) await WindowsUpdatePrompt.check(context);
+      });
+    }
 
     if (_isAdmin) {
       _fetchDashboardStats();

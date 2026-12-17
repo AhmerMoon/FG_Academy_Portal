@@ -7,6 +7,7 @@ import '../services/auth_service.dart';
 import '../services/session_backup_service.dart';
 import '../utils/dashboard_section_header.dart';
 import '../utils/session_backup_actions.dart';
+import '../utils/windows_update_prompt.dart';
 
 class ProfileScreen extends StatefulWidget {
   final String userRole;
@@ -544,6 +545,23 @@ class _ProfileScreenState extends State<ProfileScreen> {
                           ],
 
                           const SizedBox(height: 25),
+
+                          if (WindowsUpdatePrompt.supported) ...[
+                            SizedBox(
+                              width: double.infinity,
+                              child: OutlinedButton.icon(
+                                onPressed: () => WindowsUpdatePrompt.check(
+                                  context,
+                                  manual: true,
+                                ),
+                                icon: const Icon(
+                                  Icons.system_update_alt_rounded,
+                                ),
+                                label: const Text('Check for Windows Updates'),
+                              ),
+                            ),
+                            const SizedBox(height: 10),
+                          ],
 
                           SizedBox(
                             width: double.infinity,
