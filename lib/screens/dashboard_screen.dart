@@ -917,6 +917,20 @@ class _DashboardScreenState extends State<DashboardScreen>
                 }).toList(),
               ),
             ),
+            if (WindowsUpdatePrompt.supported)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(13, 4, 13, 0),
+                child: OutlinedButton.icon(
+                  onPressed: () =>
+                      WindowsUpdatePrompt.check(context, manual: true),
+                  icon: const Icon(Icons.system_update_alt_rounded, size: 18),
+                  label: const Text('Check Updates'),
+                  style: OutlinedButton.styleFrom(
+                    foregroundColor: Colors.white,
+                    side: const BorderSide(color: Colors.white38),
+                  ),
+                ),
+              ),
             Container(
               margin: const EdgeInsets.all(13),
               padding: const EdgeInsets.all(12),
@@ -1034,6 +1048,16 @@ class _DashboardScreenState extends State<DashboardScreen>
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
+                if (WindowsUpdatePrompt.supported)
+                  IconButton(
+                    tooltip: 'Check for Updates',
+                    onPressed: () =>
+                        WindowsUpdatePrompt.check(context, manual: true),
+                    icon: const Icon(
+                      Icons.system_update_alt_rounded,
+                      color: Colors.white70,
+                    ),
+                  ),
                 IconButton(
                   tooltip: 'Profile',
                   onPressed: _openProfile,
