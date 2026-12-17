@@ -547,6 +547,7 @@ class _EditAttendanceScreenState extends State<EditAttendanceScreen> {
 
   List<dynamic> students = [];
   final Map<String, String> attendanceData = {};
+  final Set<String> _persistedAttendanceIds = {};
   final Map<String, int> _priorAbsenceStreak = {};
   final Set<String> modifiedStudents = {};
 
@@ -704,6 +705,9 @@ class _EditAttendanceScreenState extends State<EditAttendanceScreen> {
         attendanceData
           ..clear()
           ..addAll(fetchedAttendance);
+        _persistedAttendanceIds
+          ..clear()
+          ..addAll(fetchedAttendance.keys);
 
         _priorAbsenceStreak
           ..clear()
@@ -816,10 +820,27 @@ class _EditAttendanceScreenState extends State<EditAttendanceScreen> {
     setState(() => isSaving = true);
 
     try {
-      final savedRows = await supabase
-          .from('attendance')
-          .upsert(updates, onConflict: 'student_id, date')
-          .select('student_id, status');
+      final savedRows = <Map<String, dynamic>>[];
+      for (final update in updates) {
+        final id = update['student_id'] as String;
+        final rows = _persistedAttendanceIds.contains(id)
+            ? await supabase
+                  .from('attendance')
+                  .update({'status': update['status']})
+                  .eq('student_id', id)
+                  .eq('date', dateString)
+                  .select('student_id, status')
+            : await supabase
+                  .from('attendance')
+                  .upsert(update, onConflict: 'student_id, date')
+                  .select('student_id, status');
+        if (rows.length != 1 || rows.first['status'] != update['status']) {
+          throw StateError(
+            'Attendance correction was not saved for student $id.',
+          );
+        }
+        savedRows.add(Map<String, dynamic>.from(rows.first));
+      }
 
       if (!mounted) return;
 
@@ -830,6 +851,7 @@ class _EditAttendanceScreenState extends State<EditAttendanceScreen> {
 
           if (id != null && status != null) {
             attendanceData[id] = status;
+            _persistedAttendanceIds.add(id);
           }
         }
 
@@ -852,7 +874,7 @@ class _EditAttendanceScreenState extends State<EditAttendanceScreen> {
 
       setState(() => isSaving = false);
 
-      _showMessage('Unable to save attendance.', error: true);
+      _showMessage('Unable to save attendance: $e', error: true);
     }
   }
 

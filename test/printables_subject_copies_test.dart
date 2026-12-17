@@ -79,4 +79,50 @@ void main() {
       2,
     ]);
   });
+
+  test(
+    'uses yesterday present subject students plus two when both classes reported',
+    () {
+      final choices = applyPrintableSubjectCopyCounts(
+        batches: [
+          {'id': '9B', 'class_level': 9},
+          {'id': '9G', 'class_level': 9},
+        ],
+        students: [
+          {
+            'id': 'a',
+            'batch_id': '9B',
+            'stream': ['Bio'],
+          },
+          {
+            'id': 'b',
+            'batch_id': '9B',
+            'stream': ['Comp'],
+          },
+          {
+            'id': 'c',
+            'batch_id': '9G',
+            'stream': ['Bio'],
+          },
+          {
+            'id': 'd',
+            'batch_id': '9G',
+            'stream': ['Bio'],
+          },
+        ],
+        attendance: [
+          {'student_id': 'a', 'batch_id': '9B', 'status': 'present'},
+          {'student_id': 'b', 'batch_id': '9B', 'status': 'absent'},
+          {'student_id': 'c', 'batch_id': '9G', 'status': 'present'},
+          {'student_id': 'd', 'batch_id': '9G', 'status': 'absent'},
+        ],
+        choices: [
+          {'batch_id': '9B', 'subject_code': 'Bio'},
+          {'batch_id': '9B', 'subject_code': 'Comp'},
+        ],
+      );
+      expect(choices[0]['suggested_copies'], 4);
+      expect(choices[1]['suggested_copies'], 2);
+    },
+  );
 }

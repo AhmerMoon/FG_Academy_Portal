@@ -27,13 +27,25 @@ class PrintablesService {
       _client.from('batches').select('id,class_level'),
       _client
           .from('students')
-          .select('batch_id,stream')
+          .select('id,batch_id,stream')
           .eq('is_archived', false),
+      _client
+          .from('attendance')
+          .select('student_id,batch_id,status')
+          .eq(
+            'date',
+            DateTime.now()
+                .subtract(const Duration(days: 1))
+                .toIso8601String()
+                .split('T')
+                .first,
+          ),
     ]);
     return applyPrintableSubjectCopyCounts(
       choices: results[0] as List,
       batches: results[1] as List,
       students: results[2] as List,
+      attendance: results[3] as List,
     );
   }
 
@@ -204,6 +216,7 @@ List<Map<String, dynamic>> applyPrintableSubjectCopyCounts({
   required List choices,
   required List batches,
   required List students,
+  List attendance = const [],
 }) {
   final classByBatch = <String, int>{
     for (final batch in batches)
@@ -211,6 +224,16 @@ List<Map<String, dynamic>> applyPrintableSubjectCopyCounts({
         batch['id'].toString(): (batch['class_level'] as num).toInt(),
   };
   final counts = <int, Map<String, int>>{};
+  final presentIds = <String>{
+    for (final row in attendance)
+      if (row['status'] == 'present') row['student_id'].toString(),
+  };
+  final markedStudentIds = <String>{
+    for (final row in attendance)
+      if (row['status'] == 'present' || row['status'] == 'absent')
+        row['student_id'].toString(),
+  };
+  final presentCounts = <int, Map<String, int>>{};
   for (final student in students) {
     final classLevel = classByBatch[student['batch_id']?.toString()];
     if (classLevel == null) continue;
@@ -220,14 +243,35 @@ List<Map<String, dynamic>> applyPrintableSubjectCopyCounts({
     final classCounts = counts.putIfAbsent(classLevel, () => <String, int>{});
     for (final subject in subjects) {
       classCounts[subject] = (classCounts[subject] ?? 0) + 1;
+      if (presentIds.contains(student['id']?.toString())) {
+        final classPresent = presentCounts.putIfAbsent(
+          classLevel,
+          () => <String, int>{},
+        );
+        classPresent[subject] = (classPresent[subject] ?? 0) + 1;
+      }
     }
   }
   return choices.map<Map<String, dynamic>>((row) {
     final choice = Map<String, dynamic>.from(row as Map);
     final classLevel = classByBatch[choice['batch_id']?.toString()];
     final subject = choice['subject_code']?.toString();
-    final copies = counts[classLevel]?[subject];
+    final classStudents = students.where(
+      (student) => classByBatch[student['batch_id']?.toString()] == classLevel,
+    );
+    final hasYesterdayAttendance =
+        classStudents.isNotEmpty &&
+        classStudents.every(
+          (student) => markedStudentIds.contains(student['id']?.toString()),
+        );
+    final total = counts[classLevel]?[subject];
+    final copies = total == null
+        ? null
+        : hasYesterdayAttendance
+        ? (presentCounts[classLevel]?[subject] ?? 0) + 2
+        : total;
     choice['suggested_copies'] = copies != null && copies > 0 ? copies : null;
+    choice['copies_from_attendance'] = hasYesterdayAttendance;
     return choice;
   }).toList();
 }

@@ -1254,10 +1254,13 @@ class _SubmissionDialogState extends State<_SubmissionDialog> {
                   controller: _copies,
                   enabled: !_submitting,
                   keyboardType: TextInputType.number,
-                  decoration: const InputDecoration(
+                  decoration: InputDecoration(
                     labelText: 'Number of copies',
                     helperText:
-                        'Auto-filled from students taking this subject.',
+                        widget.choices[_choice]['copies_from_attendance'] ==
+                            true
+                        ? 'Yesterday’s present students for this subject + 2. You can edit this.'
+                        : 'Class strength shown because yesterday’s attendance is unavailable.',
                   ),
                   validator: (value) {
                     final count = int.tryParse(value?.trim() ?? '');
