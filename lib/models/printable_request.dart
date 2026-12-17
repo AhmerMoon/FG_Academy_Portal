@@ -68,6 +68,9 @@ class PrintableRequest {
   final String notes;
   final String fileName;
   final String filePath;
+  final String originalFileName;
+  final String originalFilePath;
+  final bool hasFinalPaper;
   final String paperType;
   final String status;
   final DateTime expiresAt;
@@ -83,12 +86,21 @@ class PrintableRequest {
     required this.notes,
     required this.fileName,
     required this.filePath,
+    String? originalFileName,
+    String? originalFilePath,
+    this.hasFinalPaper = false,
     this.paperType = printablePaperNormal,
     required this.status,
     required this.expiresAt,
-  });
+  }) : originalFileName = originalFileName ?? fileName,
+       originalFilePath = originalFilePath ?? filePath;
 
   bool get isPdf => printableExtension(fileName) == 'pdf';
+  String get localFileName =>
+      hasFinalPaper &&
+          printableExtension(fileName) == printableExtension(originalFileName)
+      ? originalFileName
+      : fileName;
   // Printables are currently used only for the Test Session. Treat older
   // records submitted before this simplification the same way as new papers.
   bool get isTestSession => true;
@@ -105,8 +117,14 @@ class PrintableRequest {
         testDate: DateTime.parse(row['test_date'] as String),
         copies: (row['copies'] as num).toInt(),
         notes: row['notes'] as String? ?? '',
-        fileName: row['file_name'] as String,
-        filePath: row['file_path'] as String,
+        fileName: row['final_file_path'] == null
+            ? row['file_name'] as String
+            : row['final_file_name'] as String,
+        filePath:
+            row['final_file_path']?.toString() ?? row['file_path'] as String,
+        originalFileName: row['file_name'] as String,
+        originalFilePath: row['file_path'] as String,
+        hasFinalPaper: row['final_file_path'] != null,
         paperType:
             row['paper_type']?.toString() ??
             inferPrintablePaperType(row['file_name'] as String),

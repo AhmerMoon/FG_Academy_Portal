@@ -96,6 +96,7 @@ Future<bool> savePrintableIfMissing(
   String name,
   String mimeType, {
   List<String> folders = const [],
+  bool replaceIfDifferent = false,
 }) => savePrintable(bytes, name, mimeType, folders: folders);
 
 Future<String?> openPrintableWord(

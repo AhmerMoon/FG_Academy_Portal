@@ -162,9 +162,10 @@ class _PrintablesScreenState extends State<PrintablesScreen>
           final bytes = await _service.download(request);
           final added = await savePrintableIfMissing(
             bytes,
-            request.fileName,
+            request.localFileName,
             printableMimeType(request.fileName),
             folders: _downloadFolders(request),
+            replaceIfDifferent: request.hasFinalPaper,
           );
           if (added) {
             saved++;
@@ -286,12 +287,26 @@ class _PrintablesScreenState extends State<PrintablesScreen>
         widget.onChanged?.call();
         await _load();
       } else {
-        final bytes = await _service.download(request);
+        final bytes = action == 'original'
+            ? await _service.downloadOriginal(request)
+            : await _service.download(request);
         if (!mounted) return;
-        if (action == 'download') {
+        if (action == 'original') {
+          await savePrintable(
+            bytes,
+            request.originalFileName,
+            printableMimeType(request.originalFileName),
+            folders: [
+              'Test Session',
+              'Original Backups',
+              ..._downloadFolders(request).skip(1),
+            ],
+          );
+          _message('Original backup saved.');
+        } else if (action == 'download') {
           final saved = await savePrintable(
             bytes,
-            request.fileName,
+            request.localFileName,
             printableMimeType(request.fileName),
             folders: _downloadFolders(request),
           );
@@ -301,7 +316,7 @@ class _PrintablesScreenState extends State<PrintablesScreen>
             if (opensOnWindows) {
               await openPrintableWord(
                 bytes,
-                request.fileName,
+                request.localFileName,
                 printableMimeType(request.fileName),
                 folders: _downloadFolders(request),
               );
@@ -342,6 +357,14 @@ class _PrintablesScreenState extends State<PrintablesScreen>
               ),
             ),
           );
+        } else if (request.hasFinalPaper) {
+          await openPrintableWord(
+            bytes,
+            request.localFileName,
+            printableMimeType(request.fileName),
+            folders: _downloadFolders(request),
+          );
+          _message('Final paper opened without further compression.');
         } else {
           final isDocx = printableExtension(request.fileName) == 'docx';
           if (isDocx) {
@@ -376,6 +399,51 @@ class _PrintablesScreenState extends State<PrintablesScreen>
           }
         }
       }
+    } catch (error) {
+      _message(_printableError(error));
+    } finally {
+      if (mounted) setState(() => _busy.remove(request.id));
+    }
+  }
+
+  Future<void> _uploadFinalPaper(PrintableRequest request) async {
+    if (_busy.contains(request.id)) return;
+    try {
+      final file = await FilePicker.pickFile(type: FileType.any);
+      if (file == null || !mounted) return;
+      final bytes = await file.readAsBytes();
+      final error = validatePrintableFile(file.name, bytes.length);
+      if (error != null) throw ArgumentError(error);
+      if (!mounted) return;
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Use this as the final paper?'),
+          content: Text(
+            '${file.name}\n\nAll devices will download this copy. '
+            'The original stays available as a backup.',
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Upload final paper'),
+            ),
+          ],
+        ),
+      );
+      if (confirmed != true || !mounted) return;
+      setState(() => _busy.add(request.id));
+      await _service.uploadFinalPaper(
+        request,
+        fileName: file.name,
+        bytes: bytes,
+      );
+      await _load();
+      _message('Final paper ready on all devices. Original backup kept.');
     } catch (error) {
       _message(_printableError(error));
     } finally {
@@ -879,6 +947,11 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                 color: AppTheme.textSecondary,
               ),
             ),
+            if (request.hasFinalPaper)
+              const Chip(
+                avatar: Icon(Icons.verified_outlined, size: 16),
+                label: Text('Final paper ready'),
+              ),
             if (!compact)
               Text(
                 'Available until ${DateFormat('dd MMM yyyy, h:mm a').format(request.expiresAt.add(const Duration(hours: 5)).subtract(const Duration(minutes: 1)))} PKT',
@@ -946,6 +1019,26 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                   TextButton.icon(
                     onPressed: busy || deleting
                         ? null
+                        : () => _uploadFinalPaper(request),
+                    icon: const Icon(Icons.upload_file_outlined),
+                    label: Text(
+                      request.hasFinalPaper
+                          ? 'Replace final paper'
+                          : 'Upload final paper',
+                    ),
+                  ),
+                if (widget.isAdmin && request.hasFinalPaper)
+                  TextButton.icon(
+                    onPressed: busy || deleting
+                        ? null
+                        : () => _action(request, 'original'),
+                    icon: const Icon(Icons.backup_outlined),
+                    label: const Text('Original backup'),
+                  ),
+                if (widget.isAdmin)
+                  TextButton.icon(
+                    onPressed: busy || deleting
+                        ? null
                         : () => _action(request, 'status'),
                     icon: Icon(
                       request.isPrinted
@@ -962,7 +1055,7 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                           )
                         : null,
                   ),
-                if (!widget.isAdmin)
+                if (!widget.isAdmin && !request.hasFinalPaper)
                   TextButton.icon(
                     onPressed: busy || deleting
                         ? null

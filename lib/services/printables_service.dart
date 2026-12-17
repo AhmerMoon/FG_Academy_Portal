@@ -204,6 +204,40 @@ class PrintablesService {
     return _client.storage.from(bucket).download(request.filePath);
   }
 
+  Future<Uint8List> downloadOriginal(PrintableRequest request) async {
+    return _client.storage.from(bucket).download(request.originalFilePath);
+  }
+
+  Future<void> uploadFinalPaper(
+    PrintableRequest request, {
+    required String fileName,
+    required Uint8List bytes,
+  }) async {
+    final error = validatePrintableFile(fileName, bytes.length);
+    if (error != null) throw ArgumentError(error);
+    final path =
+        await _client.rpc(
+              'admin_reserve_final_printable',
+              params: {
+                'p_request_id': request.id,
+                'p_file_name': fileName,
+                'p_file_size': bytes.length,
+              },
+            )
+            as String;
+    await _client.storage
+        .from(bucket)
+        .uploadBinary(
+          path,
+          bytes,
+          fileOptions: FileOptions(contentType: printableMimeType(fileName)),
+        );
+    await _client.rpc(
+      'admin_finalize_final_printable',
+      params: {'p_request_id': request.id, 'p_file_path': path},
+    );
+  }
+
   Future<void> setPrinted(PrintableRequest request, bool printed) async {
     await _client.rpc(
       'admin_set_printable_printed',

@@ -64,12 +64,26 @@ Future<bool> savePrintableIfMissing(
   String name,
   String mimeType, {
   List<String> folders = const [],
+  bool replaceIfDifferent = false,
 }) async {
   if (!Platform.isWindows) {
     return savePrintable(bytes, name, mimeType, folders: folders);
   }
   final file = await _windowsPrintableFile(name, folders);
-  if (await file.exists()) return false;
+  if (await file.exists()) {
+    if (!replaceIfDifferent) return false;
+    final current = await file.readAsBytes();
+    if (current.length == bytes.length) {
+      var same = true;
+      for (var index = 0; index < bytes.length; index++) {
+        if (current[index] != bytes[index]) {
+          same = false;
+          break;
+        }
+      }
+      if (same) return false;
+    }
+  }
   await file.writeAsBytes(bytes, flush: true);
   return true;
 }
