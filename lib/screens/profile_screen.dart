@@ -337,8 +337,7 @@ class _ProfileScreenState extends State<ProfileScreen> {
                     '- move 9th to 10th, 10th to 11th and 11th to 12th\n'
                     '- keep only English and Physics for promoted 10th students\n'
                     '- archive current 12th students from active lists\n\n'
-                    'Set each new 11th student stream later from their profile. '
-                    'Fee/payment history will remain safe.',
+                    'Set each new 11th student stream later from their profile.',
                   ),
                   const SizedBox(height: 10),
                   Text(

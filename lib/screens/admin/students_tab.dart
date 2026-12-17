@@ -1,5 +1,4 @@
 import 'package:flutter/material.dart';
-import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../app_theme.dart';
@@ -9,7 +8,6 @@ import '../../services/student_profile_service.dart';
 import '../../utils/error_state_view.dart';
 import '../../utils/dashboard_section_header.dart';
 import '../../utils/list_sorting.dart';
-import '../../utils/fee_register_pdf_generator.dart';
 import '../../utils/student_group_helper.dart';
 import '../../widgets/academy_background.dart';
 import '../../widgets/add_student_dialog.dart';
@@ -43,7 +41,6 @@ class _StudentsTabState extends State<StudentsTab> {
   Set<String> _longAbsenceStudentIds = {};
   bool isLoading = true;
   bool _addingStudent = false;
-  bool _registerGenerating = false;
   String? errorMessage;
   bool _archiveMode = false;
   String? _selectedBatchId;
@@ -94,7 +91,7 @@ class _StudentsTabState extends State<StudentsTab> {
         supabase
             .from('students')
             .select(
-              'id,name,batch_id,stream,status,default_fee,'
+              'id,name,batch_id,stream,status,'
               'created_at,contact_number',
             )
             .eq('is_archived', false),
@@ -435,46 +432,6 @@ class _StudentsTabState extends State<StudentsTab> {
     }
   }
 
-  Future<void> _printStudentRegister() async {
-    if (_registerGenerating) return;
-    setState(() => _registerGenerating = true);
-    try {
-      final batchNames = <String, String>{
-        for (final batch in batches)
-          batch['id']?.toString() ?? '': batch['name']?.toString() ?? '',
-      };
-      final registerStudents = students.map<FeeRegisterStudent>((student) {
-        final rawStream = student['stream'];
-        return FeeRegisterStudent(
-          name: student['name']?.toString() ?? 'Student',
-          batchName: batchNames[student['batch_id']?.toString()] ?? '',
-          stream: rawStream is List
-              ? rawStream.map((item) => item.toString()).toList()
-              : const [],
-          defaultFee: (student['default_fee'] as num?)?.toDouble(),
-        );
-      }).toList();
-      final pdf = await FeeRegisterPdfGenerator.build(
-        students: registerStudents,
-      );
-      await Printing.layoutPdf(
-        onLayout: (_) async => pdf,
-        name: 'Student_Tracking_Register.pdf',
-      );
-    } catch (error) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Student register could not be generated.'),
-            backgroundColor: AppTheme.danger,
-          ),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _registerGenerating = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     if (isLoading) {
@@ -506,19 +463,6 @@ class _StudentsTabState extends State<StudentsTab> {
           DashboardSectionHeader(
             title: 'Students',
             subtitle: '${students.length} active students',
-            trailing: IconButton(
-              tooltip: 'Print student register',
-              onPressed: _registerGenerating ? null : _printStudentRegister,
-              icon: _registerGenerating
-                  ? const SizedBox.square(
-                      dimension: 19,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: Colors.white,
-                      ),
-                    )
-                  : const Icon(Icons.print_outlined, color: Colors.white),
-            ),
           ),
         Padding(
           padding: const EdgeInsets.fromLTRB(10, 8, 10, 4),
@@ -1013,7 +957,7 @@ class _BatchStudentsScreenState extends State<BatchStudentsScreen> {
         supabase
             .from('students')
             .select(
-              'id, name, stream, status, default_fee, '
+              'id, name, stream, status, '
               'created_at, contact_number',
             )
             .eq('batch_id', widget.batchId)

@@ -546,10 +546,6 @@ class _StudentProfileScreenState extends State<StudentProfileScreen>
               'Contact field will be available after the Supabase setup.',
               style: TextStyle(color: AppTheme.textSecondary),
             ),
-          if (student.containsKey('default_fee'))
-            _detail('Default fee', student['default_fee']),
-          if (student['fee_remarks'] != null)
-            _detail('Fee remarks', student['fee_remarks']),
         ]),
         _section('Subjects', [
           Wrap(

@@ -354,8 +354,7 @@ Future<NewStudentRequest?> showAcademyAddStudentDialog({
                               'Subjects will be assigned '
                               'automatically according to '
                               'the selected stream. '
-                              'No separate subject or fee '
-                              'selection is required.',
+                              'No separate subject selection is required.',
                               style: TextStyle(fontSize: 12.5, height: 1.45),
                             ),
                           ),

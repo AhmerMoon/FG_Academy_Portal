@@ -83,10 +83,12 @@ class StudentProfileService {
   }
 
   Future<StudentProfileData> load(String studentId) async {
-    // '*' keeps contact_number optional until its additive SQL has been run.
     final student = await _client
         .from('students')
-        .select()
+        .select(
+          'id,name,batch_id,stream,status,created_at,contact_number,'
+          'is_archived,archived_at,archive_reason',
+        )
         .eq('id', studentId)
         .maybeSingle();
     if (student == null) {

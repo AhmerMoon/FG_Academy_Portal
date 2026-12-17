@@ -60,10 +60,14 @@ class SessionBackupService {
     }
   }
 
-  Future<List<Map<String, dynamic>>> _table(String name) => _pages(
-    (start, end) async => (await _client.from(name).select().range(start, end))
-        .map((row) => Map<String, dynamic>.from(row))
-        .toList(),
+  Future<List<Map<String, dynamic>>> _table(
+    String name, {
+    String columns = '*',
+  }) => _pages(
+    (start, end) async =>
+        (await _client.from(name).select(columns).range(start, end))
+            .map((row) => Map<String, dynamic>.from(row))
+            .toList(),
   );
 
   Future<SessionBackupResult> create({
@@ -73,7 +77,12 @@ class SessionBackupService {
     onProgress?.call('Reading session records from Supabase...');
     final responses = await Future.wait<List<Map<String, dynamic>>>([
       _table('batches'),
-      _table('students'),
+      _table(
+        'students',
+        columns:
+            'id,name,batch_id,stream,status,created_at,contact_number,'
+            'is_archived,archived_at,archive_reason',
+      ),
       _table('attendance'),
       _table('award_tests'),
       _table('award_marks'),
