@@ -7,6 +7,7 @@ import 'package:intl/intl.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'award_lists_screen.dart';
+import 'feedback_screen.dart';
 import 'printables_screen.dart';
 import '../app_theme.dart';
 import '../services/auth_service.dart';
@@ -113,6 +114,12 @@ class _DashboardScreenState extends State<DashboardScreen>
           icon: Icons.calendar_view_week_outlined,
           selectedIcon: Icons.calendar_view_week_rounded,
         ),
+        _NavigationItem(
+          index: 12,
+          label: 'Feedback',
+          icon: Icons.feedback_outlined,
+          selectedIcon: Icons.feedback_rounded,
+        ),
       ];
     }
 
@@ -146,6 +153,12 @@ class _DashboardScreenState extends State<DashboardScreen>
         label: 'Timetable',
         icon: Icons.calendar_view_week_outlined,
         selectedIcon: Icons.calendar_view_week_rounded,
+      ),
+      _NavigationItem(
+        index: 12,
+        label: 'Feedback',
+        icon: Icons.feedback_outlined,
+        selectedIcon: Icons.feedback_rounded,
       ),
     ];
   }
@@ -632,6 +645,9 @@ class _DashboardScreenState extends State<DashboardScreen>
         case 11:
           return const TimetableScreen(isAdmin: true);
 
+        case 12:
+          return const FeedbackScreen(isAdmin: true);
+
         default:
           return _adminDashboard();
       }
@@ -655,6 +671,9 @@ class _DashboardScreenState extends State<DashboardScreen>
 
       case 6:
         return const TimetableScreen(isAdmin: false);
+
+      case 12:
+        return const FeedbackScreen(isAdmin: false);
 
       default:
         return const TeacherBatchesScreen();

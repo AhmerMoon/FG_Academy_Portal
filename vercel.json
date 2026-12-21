@@ -4,6 +4,11 @@
   "installCommand": "git clone https://github.com/flutter/flutter.git --depth 1 -b stable flutter",
   "framework": null,
   "git": { "deploymentEnabled": false },
+  "headers": [
+    { "source": "/(.*)", "headers": [
+      { "key": "Cache-Control", "value": "no-cache, max-age=0, must-revalidate" }
+    ] }
+  ],
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
   ]

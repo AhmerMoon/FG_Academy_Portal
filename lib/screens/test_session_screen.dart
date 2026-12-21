@@ -569,6 +569,7 @@ class _TestSessionScreenState extends State<TestSessionScreen> {
         MaterialPageRoute(
           builder: (_) => TestSessionReportPreviewScreen(
             pngBytes: bytes,
+            reportData: data,
             title: '${data.batchName} · Test ${data.testNo}',
             fileName: fileName.replaceAll(RegExp(r'[^a-zA-Z0-9_.-]+'), '_'),
           ),

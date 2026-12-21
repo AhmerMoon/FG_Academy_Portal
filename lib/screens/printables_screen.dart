@@ -78,6 +78,7 @@ class _PrintablesScreenState extends State<PrintablesScreen>
   String? _error;
   String _filter = 'all';
   String _subjectFilter = 'all';
+  String _dayFilter = 'all';
 
   @override
   void initState() {
@@ -463,16 +464,32 @@ class _PrintablesScreenState extends State<PrintablesScreen>
   }
 
   bool _needsPrintingNow(PrintableRequest request) {
-    return DateUtils.isSameDay(request.testDate, pakistanToday()) ||
+    return (_beforePrintCutoff &&
+            DateUtils.isSameDay(request.testDate, pakistanToday())) ||
         DateUtils.isSameDay(request.testDate, _nextPrintingDate());
   }
 
+  bool get _beforePrintCutoff =>
+      DateTime.now().toUtc().add(const Duration(hours: 5)).hour < 17;
+
   int _urgencyRank(PrintableRequest request) {
     final days = _daysUntil(request);
-    if (days == 0) return 0;
+    if (days == 0 && _beforePrintCutoff) return 0;
     if (DateUtils.isSameDay(request.testDate, _nextPrintingDate())) return 1;
-    if (days > 1) return 2;
-    return 3;
+    if (days > 0) return 2;
+    if (days == 0) return 3;
+    return 4;
+  }
+
+  bool _matchesDay(PrintableRequest request) {
+    if (_dayFilter == 'all') return true;
+    final today = pakistanToday();
+    final date = _dayFilter == 'yesterday'
+        ? today.subtract(const Duration(days: 1))
+        : _dayFilter == 'today'
+        ? today
+        : _nextPrintingDate();
+    return DateUtils.isSameDay(request.testDate, date);
   }
 
   List<PrintableRequest> _sortForQueue(List<PrintableRequest> requests) {
@@ -584,6 +601,7 @@ class _PrintablesScreenState extends State<PrintablesScreen>
         .where(
           (r) =>
               (_filter == 'all' || r.status == _filter) &&
+              (!widget.isAdmin || _matchesDay(r)) &&
               (_subjectFilter == 'all' || r.subjectCode == _subjectFilter) &&
               '${r.title} ${r.teacherName} ${r.batchName} ${AuthService.subjectLabel(r.subjectCode)} ${DateFormat('dd MMM yyyy').format(r.testDate)}'
                   .toLowerCase()
@@ -702,25 +720,52 @@ class _PrintablesScreenState extends State<PrintablesScreen>
             ],
           ),
         ),
-        if (widget.isAdmin && active.length >= 5 && subjects.isNotEmpty)
+        if (widget.isAdmin)
           SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             padding: const EdgeInsets.fromLTRB(12, 7, 12, 0),
             child: Row(
               children: [
-                ChoiceChip(
-                  label: const Text('All subjects'),
-                  selected: _subjectFilter == 'all',
-                  onSelected: (_) => setState(() => _subjectFilter = 'all'),
-                ),
-                for (final subject in subjects)
+                for (final entry in {
+                  'all': 'All dates',
+                  'yesterday': 'Yesterday',
+                  'today': 'Today',
+                  'next': pakistanToday().weekday == DateTime.saturday
+                      ? 'Monday'
+                      : 'Tomorrow',
+                }.entries)
                   Padding(
-                    padding: const EdgeInsets.only(left: 7),
+                    padding: const EdgeInsets.only(right: 7),
                     child: ChoiceChip(
-                      label: Text(AuthService.subjectLabel(subject)),
-                      selected: _subjectFilter == subject,
-                      onSelected: (_) =>
-                          setState(() => _subjectFilter = subject),
+                      label: Text(entry.value),
+                      selected: _dayFilter == entry.key,
+                      onSelected: (_) => setState(() => _dayFilter = entry.key),
+                    ),
+                  ),
+                if (active.length >= 5 && subjects.isNotEmpty)
+                  PopupMenuButton<String>(
+                    tooltip: 'Filter by subject',
+                    initialValue: _subjectFilter,
+                    onSelected: (value) =>
+                        setState(() => _subjectFilter = value),
+                    itemBuilder: (_) => [
+                      const PopupMenuItem(
+                        value: 'all',
+                        child: Text('All subjects'),
+                      ),
+                      for (final subject in subjects)
+                        PopupMenuItem(
+                          value: subject,
+                          child: Text(AuthService.subjectLabel(subject)),
+                        ),
+                    ],
+                    child: Chip(
+                      avatar: const Icon(Icons.tune_rounded, size: 18),
+                      label: Text(
+                        _subjectFilter == 'all'
+                            ? 'Subject'
+                            : AuthService.subjectLabel(_subjectFilter),
+                      ),
                     ),
                   ),
               ],

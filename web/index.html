@@ -44,7 +44,31 @@
     FG Academy Portal
     <p>Loading…</p>
   </div>
-  <script src="flutter_bootstrap.js" async></script>
+  <script>
+    // Remove Flutter's old offline cache before loading the current release.
+    (async function () {
+      try {
+        if ('serviceWorker' in navigator) {
+          const registrations = await navigator.serviceWorker.getRegistrations();
+          const old = registrations.filter(r => r.scope.startsWith(location.origin));
+          if (old.length) {
+            await Promise.all(old.map(r => r.unregister()));
+            const keys = await caches.keys();
+            await Promise.all(keys.filter(k => k.startsWith('flutter-')).map(k => caches.delete(k)));
+            if (!sessionStorage.getItem('academy-cache-cleaned')) {
+              sessionStorage.setItem('academy-cache-cleaned', '1');
+              location.reload();
+              return;
+            }
+          }
+        }
+      } catch (_) { /* Continue loading if browser storage is unavailable. */ }
+      const script = document.createElement('script');
+      script.src = 'flutter_bootstrap.js';
+      script.async = true;
+      document.body.appendChild(script);
+    })();
+  </script>
   <script>
     window.addEventListener('flutter-first-frame', function () {
       var loading = document.getElementById('loading');
