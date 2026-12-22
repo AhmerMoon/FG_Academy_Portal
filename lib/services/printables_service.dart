@@ -34,7 +34,7 @@ class PrintablesService {
           .select('student_id,batch_id,status')
           .eq(
             'date',
-            DateTime.now()
+            pakistanToday()
                 .subtract(const Duration(days: 1))
                 .toIso8601String()
                 .split('T')
@@ -47,6 +47,66 @@ class PrintablesService {
       students: results[2] as List,
       attendance: results[3] as List,
     );
+  }
+
+  Future<Map<String, int>> recommendedPrints(
+    List<PrintableRequest> requests,
+  ) async {
+    if (requests.isEmpty) return {};
+    final yesterday = pakistanToday().subtract(const Duration(days: 1));
+    final results = await Future.wait<dynamic>([
+      _client.from('batches').select('id,name,class_level'),
+      _client
+          .from('students')
+          .select('id,batch_id,stream')
+          .eq('is_archived', false),
+      _client
+          .from('attendance')
+          .select('student_id,status')
+          .eq('date', yesterday.toIso8601String().split('T').first),
+    ]);
+    final batches = List<Map<String, dynamic>>.from(results[0] as List);
+    final students = List<Map<String, dynamic>>.from(results[1] as List);
+    final attendance = List<Map<String, dynamic>>.from(results[2] as List);
+    final levelByBatch = {
+      for (final batch in batches)
+        batch['id'].toString(): (batch['class_level'] as num).toInt(),
+    };
+    final present = {
+      for (final row in attendance)
+        if (row['status'] == 'present') row['student_id'].toString(),
+    };
+    final marked = {
+      for (final row in attendance)
+        if (row['status'] == 'present' || row['status'] == 'absent')
+          row['student_id'].toString(),
+    };
+    final result = <String, int>{};
+    for (final request in requests) {
+      final level = int.tryParse(
+        RegExp(r'\d+').firstMatch(request.batchName)?.group(0) ?? '',
+      );
+      if (level == null) continue;
+      final eligible = students
+          .where(
+            (student) =>
+                levelByBatch[student['batch_id']?.toString()] == level &&
+                ((student['stream'] as List?) ?? const [])
+                    .map((s) => s.toString())
+                    .contains(request.subjectCode),
+          )
+          .toList();
+      if (eligible.isEmpty) continue;
+      final count = eligible
+          .where((student) => present.contains(student['id'].toString()))
+          .length;
+      if (eligible.every(
+        (student) => marked.contains(student['id'].toString()),
+      )) {
+        result[request.id] = count;
+      }
+    }
+    return result;
   }
 
   Future<void> submit({
@@ -204,6 +264,9 @@ class PrintablesService {
     return _client.storage.from(bucket).download(request.filePath);
   }
 
+  Future<String> signedPrintUrl(PrintableRequest request) =>
+      _client.storage.from(bucket).createSignedUrl(request.filePath, 600);
+
   Future<Uint8List> downloadOriginal(PrintableRequest request) async {
     return _client.storage.from(bucket).download(request.originalFilePath);
   }
@@ -291,7 +354,11 @@ List<Map<String, dynamic>> applyPrintableSubjectCopyCounts({
     final classLevel = classByBatch[choice['batch_id']?.toString()];
     final subject = choice['subject_code']?.toString();
     final classStudents = students.where(
-      (student) => classByBatch[student['batch_id']?.toString()] == classLevel,
+      (student) =>
+          classByBatch[student['batch_id']?.toString()] == classLevel &&
+          ((student['stream'] as List?) ?? const [])
+              .map((code) => code.toString())
+              .contains(subject),
     );
     final hasYesterdayAttendance =
         classStudents.isNotEmpty &&

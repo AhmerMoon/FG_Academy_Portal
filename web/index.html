@@ -40,6 +40,22 @@
   </style>
 </head>
 <body>
+  <script>
+    const academyWordTabs = new Map();
+    window.academyOpenWordPrintTab = function () {
+      const tab = window.open('about:blank', '_blank');
+      if (!tab) return null;
+      const token = String(Date.now()) + Math.random();
+      academyWordTabs.set(token, tab);
+      tab.document.write('<p style="font:16px sans-serif;padding:24px">Preparing Word print preview…</p>');
+      return token;
+    };
+    window.academyNavigateWordPrintTab = function (token, url) {
+      const tab = academyWordTabs.get(token);
+      if (tab && !tab.closed) tab.location.replace(url);
+      academyWordTabs.delete(token);
+    };
+  </script>
   <div id="loading">
     FG Academy Portal
     <p>Loading…</p>

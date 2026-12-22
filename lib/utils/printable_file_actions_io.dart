@@ -10,6 +10,23 @@ Future<PlatformFile?> pickPrintableFile() => FilePicker.pickFile(
   allowedExtensions: const ['pdf', 'doc', 'docx'],
 );
 
+Future<({String name, Uint8List bytes})?> pickSavedPrintable(
+  String name, {
+  List<String> folders = const [],
+}) async {
+  if (Platform.isWindows) {
+    final file = await _windowsPrintableFile(name, folders);
+    if (await file.exists()) {
+      final bytes = await file.readAsBytes();
+      return (name: name, bytes: bytes);
+    }
+  }
+  final file = await FilePicker.pickFile(type: FileType.any);
+  return file == null
+      ? null
+      : (name: file.name, bytes: await file.readAsBytes());
+}
+
 Future<bool> savePrintable(
   Uint8List bytes,
   String name,

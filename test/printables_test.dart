@@ -281,6 +281,10 @@ void main() {
   testWidgets(
     'admin can mark printed and pending without a teacher submission button',
     (tester) async {
+      tester.view.physicalSize = const Size(800, 900);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.resetPhysicalSize);
+      addTearDown(tester.view.resetDevicePixelRatio);
       final service = FakePrintablesService();
       await showScreen(tester, service, admin: true);
       expect(find.byTooltip('Submit printable'), findsNothing);
@@ -288,6 +292,7 @@ void main() {
       await tester.pumpAndSettle();
       expect(service.statusChanges, 1);
       expect(find.text('Mark pending'), findsOneWidget);
+      await tester.ensureVisible(find.text('Mark pending'));
       await tester.tap(find.text('Mark pending'));
       await tester.pumpAndSettle();
       expect(service.statusChanges, 2);

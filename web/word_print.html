@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>Print Word paper</title>
+  <style>
+    body { margin: 0; background: #eee; font: 15px sans-serif; }
+    #bar { position: sticky; top: 0; z-index: 10; display: flex; gap: 12px;
+      align-items: center; padding: 10px 14px; background: #10284d; color: white; }
+    button { padding: 9px 16px; font: inherit; cursor: pointer; }
+    #paper { overflow: auto; }
+    @media print {
+      @page { margin: 0; }
+      body { background: white; }
+      #bar { display: none; }
+      #paper { overflow: visible; }
+      .docx-wrapper { padding: 0 !important; background: white !important; }
+      .docx { box-shadow: none !important; margin: 0 auto !important; page-break-after: always; }
+      .docx:last-child { page-break-after: auto; }
+    }
+  </style>
+  <script src="vendor/jszip.min.js"></script>
+  <script src="vendor/docx-preview.min.js"></script>
+</head>
+<body>
+  <div id="bar"><button id="print" disabled>Print paper</button><span id="status">Preparing paper…</span></div>
+  <main id="paper"></main>
+  <script>
+    const status = document.getElementById('status');
+    const button = document.getElementById('print');
+    button.onclick = () => window.print();
+    (async () => {
+      try {
+        const source = new URLSearchParams(location.search).get('src');
+        if (!source) throw new Error('Paper link is missing.');
+        const response = await fetch(source, { cache: 'no-store' });
+        if (!response.ok) throw new Error('Paper download failed (' + response.status + ').');
+        await docx.renderAsync(await response.arrayBuffer(), document.getElementById('paper'), null,
+          { breakPages: true, hideWrapperOnPrint: true, useBase64URL: true });
+        status.textContent = 'Check the preview, then print.';
+        button.disabled = false;
+        if (!new URLSearchParams(location.search).has('preview')) {
+          setTimeout(() => window.print(), 350);
+        }
+      } catch (error) {
+        status.textContent = 'Could not prepare Word paper: ' + error.message;
+      }
+    })();
+  </script>
+</body>
+</html>

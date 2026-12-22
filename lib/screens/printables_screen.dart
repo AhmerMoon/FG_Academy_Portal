@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:printing/printing.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../app_theme.dart';
 import '../models/printable_request.dart';
@@ -15,6 +16,7 @@ import '../services/printables_service.dart';
 import '../utils/dashboard_section_header.dart';
 import '../utils/error_state_view.dart';
 import '../utils/printable_file_actions.dart';
+import '../utils/word_print_tab.dart';
 import '../widgets/printable_file_picker_button.dart';
 
 String _printableError(Object error) {
@@ -68,6 +70,7 @@ class _PrintablesScreenState extends State<PrintablesScreen>
   late final PrintablesService _service;
   final _search = TextEditingController();
   List<PrintableRequest> _requests = [];
+  Map<String, int> _recommendedPrints = {};
   final _busy = <String>{};
   Timer? _timer;
   bool _loading = true;
@@ -107,9 +110,18 @@ class _PrintablesScreenState extends State<PrintablesScreen>
     _refreshing = true;
     try {
       final rows = await _service.fetchRequests();
+      Map<String, int> recommendations = {};
+      if (widget.isAdmin) {
+        try {
+          recommendations = await _service.recommendedPrints(rows);
+        } catch (_) {
+          // The request list remains usable if attendance cannot be loaded.
+        }
+      }
       if (!mounted) return;
       setState(() {
         _requests = rows;
+        _recommendedPrints = recommendations;
         _error = null;
         _loading = false;
       });
@@ -372,8 +384,8 @@ class _PrintablesScreenState extends State<PrintablesScreen>
             final compacted = await compactDocx(bytes, request.fileName);
             await openPrintableWord(
               compacted.bytes,
-              compacted.fileName,
-              printableMimeType(compacted.fileName),
+              request.localFileName,
+              printableMimeType(request.localFileName),
               folders: _downloadFolders(request),
             );
             _message(
@@ -410,9 +422,12 @@ class _PrintablesScreenState extends State<PrintablesScreen>
   Future<void> _uploadFinalPaper(PrintableRequest request) async {
     if (_busy.contains(request.id)) return;
     try {
-      final file = await FilePicker.pickFile(type: FileType.any);
+      final file = await pickSavedPrintable(
+        request.localFileName,
+        folders: _downloadFolders(request),
+      );
       if (file == null || !mounted) return;
-      final bytes = await file.readAsBytes();
+      final bytes = file.bytes;
       final error = validatePrintableFile(file.name, bytes.length);
       if (error != null) throw ArgumentError(error);
       if (!mounted) return;
@@ -445,6 +460,50 @@ class _PrintablesScreenState extends State<PrintablesScreen>
       );
       await _load();
       _message('Final paper ready on all devices. Original backup kept.');
+    } catch (error) {
+      _message(_printableError(error));
+    } finally {
+      if (mounted) setState(() => _busy.remove(request.id));
+    }
+  }
+
+  Future<void> _directPrintPdf(PrintableRequest request) async {
+    setState(() => _busy.add(request.id));
+    try {
+      final bytes = await _service.download(request);
+      await Printing.layoutPdf(
+        name: request.fileName,
+        onLayout: (_) async => bytes,
+      );
+    } catch (error) {
+      _message(_printableError(error));
+    } finally {
+      if (mounted) setState(() => _busy.remove(request.id));
+    }
+  }
+
+  Future<void> _directPrintWord(PrintableRequest request) async {
+    // Open the browser tab during the tap; iPhone blocks tabs opened after an await.
+    final tab = kIsWeb ? openWordPrintTab() : null;
+    if (kIsWeb && tab == null) {
+      _message('Allow pop-ups for this app, then try Print Word again.');
+      return;
+    }
+    setState(() => _busy.add(request.id));
+    try {
+      final signed = await _service.signedPrintUrl(request);
+      final base = kIsWeb
+          ? Uri.base.resolve('word_print.html')
+          : Uri.parse('https://academy-portal-moon.vercel.app/word_print.html');
+      final printPage = base.replace(queryParameters: {'src': signed});
+      if (tab != null) {
+        navigateWordPrintTab(tab, printPage);
+      } else if (!await launchUrl(
+        printPage,
+        mode: LaunchMode.externalApplication,
+      )) {
+        throw StateError('Could not open the Word print preview.');
+      }
     } catch (error) {
       _message(_printableError(error));
     } finally {
@@ -963,18 +1022,13 @@ class _PrintablesScreenState extends State<PrintablesScreen>
                     label: Text('Test $testNumber'),
                     avatar: const Icon(Icons.assignment_outlined, size: 16),
                   ),
-                Chip(
-                  visualDensity: VisualDensity.compact,
-                  label: Text(
-                    request.isTestSession ? 'Test Session' : 'Normal Test',
+                if (widget.isAdmin &&
+                    _recommendedPrints.containsKey(request.id))
+                  Chip(
+                    visualDensity: VisualDensity.compact,
+                    avatar: const Icon(Icons.people_outline, size: 16),
+                    label: Text('RP ${_recommendedPrints[request.id]}'),
                   ),
-                  avatar: Icon(
-                    request.isTestSession
-                        ? Icons.event_note_rounded
-                        : Icons.assignment_outlined,
-                    size: 17,
-                  ),
-                ),
               ],
             ),
             if (request.notes.isNotEmpty)
@@ -1011,6 +1065,26 @@ class _PrintablesScreenState extends State<PrintablesScreen>
               spacing: 8,
               runSpacing: 4,
               children: [
+                if (widget.isAdmin &&
+                    request.isPdf &&
+                    (kIsWeb ||
+                        defaultTargetPlatform == TargetPlatform.iOS ||
+                        defaultTargetPlatform == TargetPlatform.android))
+                  TextButton.icon(
+                    onPressed: busy ? null : () => _directPrintPdf(request),
+                    icon: const Icon(Icons.print_rounded),
+                    label: const Text('Direct print'),
+                  ),
+                if (widget.isAdmin &&
+                    printableExtension(request.fileName) == 'docx' &&
+                    (kIsWeb ||
+                        defaultTargetPlatform == TargetPlatform.iOS ||
+                        defaultTargetPlatform == TargetPlatform.android))
+                  TextButton.icon(
+                    onPressed: busy ? null : () => _directPrintWord(request),
+                    icon: const Icon(Icons.print_rounded),
+                    label: const Text('Print Word'),
+                  ),
                 TextButton.icon(
                   onPressed: busy || deleting
                       ? null

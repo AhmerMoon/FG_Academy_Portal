@@ -6,6 +6,16 @@ import 'package:file_picker/file_picker.dart';
 import 'package:file_picker_web/file_picker_web.dart';
 import 'package:web/web.dart' as web;
 
+Future<({String name, Uint8List bytes})?> pickSavedPrintable(
+  String name, {
+  List<String> folders = const [],
+}) async {
+  final file = await FilePicker.pickFile(type: FileType.any);
+  return file == null
+      ? null
+      : (name: file.name, bytes: await file.readAsBytes());
+}
+
 Future<PlatformFile> readPrintableWebFile(web.File file) {
   if (file.size > 20 * 1024 * 1024) {
     return Future.error(ArgumentError('File must be 20 MB or smaller.'));
